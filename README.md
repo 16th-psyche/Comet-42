@@ -17,8 +17,6 @@ screenshot-to-text · Claude and Codex (ChatGPT) in your menu bar</sub>
 [![Swift 6.2](https://img.shields.io/badge/Swift-6.2-F05138?logo=swift&logoColor=white)](Comet%2042/Package.swift)
 [![No API keys](https://img.shields.io/badge/API%20keys-none-6E40C9)](#privacy)
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-3DA639)](LICENSE)
-[![CI](https://github.com/16th-psyche/Comet-42/actions/workflows/ci.yml/badge.svg)](https://github.com/16th-psyche/Comet-42/actions/workflows/ci.yml)
-[![Latest release](https://img.shields.io/github/v/release/16th-psyche/Comet-42?label=download)](https://github.com/16th-psyche/Comet-42/releases/latest)
 
 [Why](#the-problem-it-solves) · [Features](#features) · [Screenshots](#screenshots) · [Install](#install) · [Usage](#usage) · [Presets](#presets) · [FAQ](#faq) · [Privacy](#privacy)
 
