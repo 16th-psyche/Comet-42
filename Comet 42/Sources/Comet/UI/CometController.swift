@@ -579,9 +579,10 @@ final class CometController {
         }
     }
 
-    func copy(_ turn: ChatTurn) {
+    /// `announce` is off when the button itself shows the confirmation.
+    func copy(_ turn: ChatTurn, announce: Bool = true) {
         TextReplacer.copy(turn.display, watcher: watcher)
-        hud.show("Copied")
+        if announce { hud.show("Copied") }
     }
 
     func copyLastAnswer() {

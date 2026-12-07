@@ -47,7 +47,7 @@ struct CometView: View {
             }
 
             VStack(alignment: .leading, spacing: 0) {
-                contextBar
+                if hasContext { contextBar }
                 if let query = controller.presetQuery { presetSearch(query) }
                 composer
                 presetRow
@@ -86,10 +86,6 @@ struct CometView: View {
 
     private var header: some View {
         HStack(spacing: 8) {
-            Image(systemName: "line.3.horizontal")
-                .scaledFont(11, weight: .semibold)
-                .foregroundStyle(palette.secondary.opacity(0.6))
-                .accessibilityHidden(true)
             CometMark(size: 15)
             Text("Comet 42")
                 .scaledFont(13, weight: .semibold)
@@ -116,7 +112,8 @@ struct CometView: View {
                 label: "Keep panel open",
                 help: settings.hidesOnFocusLoss
                     ? "Keep the panel open when you click elsewhere"
-                    : "Hide the panel when you click elsewhere"
+                    : "Hide the panel when you click elsewhere",
+                isOn: !settings.hidesOnFocusLoss
             ) {
                 settings.hidesOnFocusLoss.toggle()
             }
@@ -237,34 +234,21 @@ struct CometView: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel("Attach the image on the clipboard")
                 }
-                Button {
-                    if let inline = controller.pasteFromClipboard() { session.draft += inline }
-                    composerFocused = true
-                } label: {
-                    Label("Paste", systemImage: "doc.on.clipboard")
-                        .scaledFont(12)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 5)
-                        .background(palette.chipFill, in: Capsule())
-                }
-                .buttonStyle(.plain)
-                .help("Add what’s on the clipboard: text, a screenshot or a file (⌘V)")
-                .accessibilityLabel("Paste from clipboard")
-                Button(action: controller.captureArea) {
-                    Label("Capture", systemImage: "camera.viewfinder")
-                        .scaledFont(12)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 5)
-                        .background(palette.chipFill, in: Capsule())
-                }
-                .buttonStyle(.plain)
-                .help("Drag over part of the screen to attach it (⌘⇧S)")
-                .accessibilityLabel("Capture part of the screen")
-                .accessibilityHint("Adds the clipboard’s text, image or file as context")
             }
             .padding(.horizontal, 16)
             .padding(.top, 12)
         }
+        .modifier(EdgeFade())
+    }
+
+    private var hasContext: Bool {
+        controller.isCapturing || !session.texts.isEmpty || !session.images.isEmpty
+            || session.offeredImage != nil
+    }
+
+    private func pasteIntoComposer() {
+        if let inline = controller.pasteFromClipboard() { session.draft += inline }
+        composerFocused = true
     }
 
     // MARK: - Transcript
@@ -340,6 +324,20 @@ struct CometView: View {
                 .help("Stop (⌘.)")
                 .keyboardShortcut(".", modifiers: .command)
                 .accessibilityLabel("Stop response")
+            } else {
+                HStack(spacing: 2) {
+                    ComposerIconButton(
+                        symbol: "doc.on.clipboard", label: "Paste from clipboard",
+                        help: "Add what’s on the clipboard: text, a screenshot or a file (⌘V)",
+                        action: pasteIntoComposer
+                    )
+                    .accessibilityHint("Adds the clipboard’s text, image or file as context")
+                    ComposerIconButton(
+                        symbol: "camera.viewfinder", label: "Capture part of the screen",
+                        help: "Drag over part of the screen to attach it (⌘⇧S)",
+                        action: controller.captureArea)
+                }
+                .padding(.top, -1)
             }
         }
         .padding(.horizontal, 16)
@@ -408,7 +406,6 @@ struct CometView: View {
         HStack(spacing: 0) {
             presetsMenu
                 .padding(.leading, 16)
-                .padding(.trailing, 4)
             presetChips
         }
         .padding(.bottom, 10)
@@ -459,8 +456,10 @@ struct CometView: View {
                     }
                 }
             }
-            .padding(.trailing, 16)
+            .padding(.horizontal, 4)
+            .padding(.trailing, 12)
         }
+        .modifier(EdgeFade())
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Actions")
     }
@@ -551,6 +550,7 @@ private struct TurnView: View {
     let palette: PanelPalette
     let controller: CometController
     @State private var showsDiff = true
+    @State private var copied = false
     @State private var isEditing = false
     @State private var draft = ""
     @FocusState private var editorFocused: Bool
@@ -616,7 +616,11 @@ private struct TurnView: View {
                         .foregroundStyle(.orange)
                         .textSelection(.enabled)
                     if isLast {
-                        Button("Retry", action: controller.retry).controlSize(.small)
+                        Button(action: controller.retry) {
+                            Label("Retry", systemImage: "arrow.clockwise")
+                        }
+                        .controlSize(.small)
+                        .buttonStyle(.bordered)
                     }
                 }
                 .accessibilityElement(children: .combine)
@@ -672,13 +676,26 @@ private struct TurnView: View {
     }
 
     private var actions: some View {
-        HStack(spacing: 8) {
-            if isLast && canReplace {
+        // Narrow panels or large text drop the secondary labels rather than clip the row.
+        ViewThatFits(in: .horizontal) {
+            actionRow(compact: false)
+            actionRow(compact: true)
+        }
+        .scaledFont(12)
+        .controlSize(.small)
+        .buttonStyle(.bordered)
+    }
+
+    private func actionRow(compact: Bool) -> some View {
+        let replaces = isLast && canReplace
+        return HStack(spacing: 8) {
+            if replaces {
                 Button {
                     controller.replace(with: turn)
                 } label: {
                     Label("Replace", systemImage: "arrow.uturn.left.circle")
                 }
+                .buttonStyle(.borderedProminent)
                 .keyboardShortcut(.return, modifiers: .command)
                 .help("Paste over the original selection (⌘↩)")
                 .accessibilityHint("Pastes this answer over the text you selected")
@@ -691,35 +708,49 @@ private struct TurnView: View {
                 .help("Keep your text and add the answer after it (⌘⇧↩)")
                 .accessibilityHint("Pastes this answer after the text you selected")
             }
-            Button {
-                controller.copy(turn)
-            } label: {
-                Label("Copy", systemImage: "doc.on.doc")
-            }
-            if isLast {
-                Button {
-                    draft = turn.display
-                    isEditing = true
-                } label: {
-                    Label("Edit", systemImage: "pencil")
+            Group {
+                Button(action: copy) {
+                    Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc")
+                        .contentTransition(.symbolEffect(.replace))
                 }
-                .help("Change the answer before you replace or copy it")
+                .prominent(isLast && !canReplace)
+                .help("Copy the answer")
+                .accessibilityLabel(copied ? "Copied" : "Copy")
+                if isLast {
+                    Button {
+                        draft = turn.display
+                        isEditing = true
+                    } label: {
+                        Label("Edit", systemImage: "pencil")
+                    }
+                    .help("Change the answer before you replace or copy it")
+                    .accessibilityLabel("Edit")
+                    Button {
+                        controller.retry()
+                    } label: {
+                        Label("Retry", systemImage: "arrow.clockwise")
+                    }
+                    .help("Ask again for a new answer")
+                    .accessibilityLabel("Retry")
+                }
             }
+            .iconOnly(compact)
+            Spacer(minLength: 0)
             if turn.showsDiff {
-                Toggle("Show changes", isOn: $showsDiff)
+                Toggle(compact ? "Changes" : "Show changes", isOn: $showsDiff)
                     .toggleStyle(.checkbox)
-            }
-            if isLast {
-                Button {
-                    controller.retry()
-                } label: {
-                    Label("Retry", systemImage: "arrow.clockwise")
-                }
+                    .help("Mark what the rewrite added and removed")
             }
         }
-        .scaledFont(12)
-        .controlSize(.small)
-        .buttonStyle(.bordered)
+    }
+
+    private func copy() {
+        controller.copy(turn, announce: false)
+        copied = true
+        Task {
+            try? await Task.sleep(for: .seconds(1.5))
+            copied = false
+        }
     }
 }
 
@@ -802,6 +833,7 @@ private struct HeaderIconButton: View {
     let symbol: String
     let label: String
     let help: String
+    var isOn = false
     let action: () -> Void
 
     var body: some View {
@@ -812,7 +844,7 @@ private struct HeaderIconButton: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(isOn ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
         .help(help)
         .accessibilityLabel(label)
     }
@@ -865,6 +897,77 @@ private struct FooterButton: View {
         .buttonStyle(.plain)
         .foregroundStyle(palette.secondary)
         .help("\(title) (\(keys))")
+    }
+}
+
+/// Paste and Capture, beside the question so they cost no row of their own.
+private struct ComposerIconButton: View {
+    let symbol: String
+    let label: String
+    let help: String
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .scaledFont(14)
+                .frame(width: 28, height: 26)
+                .background(
+                    Color.primary.opacity(hovering ? 0.08 : 0), in: RoundedRectangle(cornerRadius: 6)
+                )
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.secondary)
+        .onHover { hovering = $0 }
+        .help(help)
+        .accessibilityLabel(label)
+    }
+}
+
+/// Fades a horizontal scroller at whichever edge has more to show, so clipped chips read as
+/// "scroll for more" rather than as cut off.
+private struct EdgeFade: ViewModifier {
+    private struct Edges: Equatable {
+        var leading = false
+        var trailing = false
+    }
+
+    @State private var edges = Edges()
+    private let width: CGFloat = 28
+
+    func body(content: Content) -> some View {
+        content
+            .onScrollGeometryChange(for: Edges.self) { geometry in
+                let start = geometry.contentOffset.x + geometry.contentInsets.leading
+                let visible = geometry.containerSize.width
+                return Edges(
+                    leading: start > 1,
+                    trailing: start + visible < geometry.contentSize.width - 1)
+            } action: { _, new in
+                withAnimation(.easeOut(duration: 0.15)) { edges = new }
+            }
+            .mask {
+                HStack(spacing: 0) {
+                    LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: .trailing)
+                        .frame(width: edges.leading ? width : 0)
+                    Rectangle()
+                    LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
+                        .frame(width: edges.trailing ? width : 0)
+                }
+            }
+    }
+}
+
+private extension View {
+    @ViewBuilder func iconOnly(_ isIconOnly: Bool) -> some View {
+        if isIconOnly { labelStyle(.iconOnly) } else { self }
+    }
+
+    /// The filled style for the one action a result most likely wants.
+    @ViewBuilder func prominent(_ isProminent: Bool) -> some View {
+        if isProminent { buttonStyle(.borderedProminent) } else { self }
     }
 }
 

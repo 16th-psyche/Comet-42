@@ -23,7 +23,7 @@ private final class DemoDelegate: NSObject, NSApplicationDelegate {
     private var settingsWindow: NSWindow?
     private var onboardingWindow: NSWindow?
 
-    private static let shots = ["rewrite", "chat", "context", "search", "settings", "onboarding"]
+    private static let shots = ["rewrite", "chat", "context", "search", "idle", "settings", "onboarding"]
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let shot = CommandLine.arguments.first { Self.shots.contains($0) } ?? "rewrite"
@@ -64,7 +64,7 @@ private final class DemoDelegate: NSObject, NSApplicationDelegate {
         switch shot {
         case "chat": loadChat(session)
         case "context", "search": loadContext(session)
-        case "settings", "onboarding": break
+        case "settings", "onboarding", "idle": break
         default: loadRewrite(session)
         }
 
