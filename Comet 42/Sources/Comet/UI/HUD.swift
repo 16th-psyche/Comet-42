@@ -70,7 +70,7 @@ final class HUDController {
         panel.isOpaque = false
         panel.hasShadow = true
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
-        let host = NSHostingView(rootView: HUDView(state: state))
+        let host = NSHostingView(rootView: HUDView(state: state).themed())
         host.sizingOptions = [.intrinsicContentSize]
         panel.contentView = host
         return panel
@@ -79,8 +79,10 @@ final class HUDController {
 
 private struct HUDView: View {
     let state: HUDState
+    @Environment(\.theme) private var theme
 
     var body: some View {
+        let accent = state.tone == .danger ? theme.warning : theme.cyan
         HStack(spacing: 10) {
             if state.isProgress {
                 ProgressView().controlSize(.small)
@@ -89,22 +91,30 @@ private struct HUDView: View {
                     systemName: state.tone == .danger
                         ? "exclamationmark.triangle.fill" : "checkmark.circle.fill"
                 )
-                .foregroundStyle(state.tone == .danger ? Color.orange : Color.green)
+                .foregroundStyle(accent)
+                .neonGlow(accent, radius: 4)
             }
             Text(state.message)
                 .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(theme.text)
                 .lineLimit(3)
                 .frame(maxWidth: 420, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
             if state.isProgress, let onCancel = state.onCancel {
                 Button("Cancel", action: onCancel)
-                    .buttonStyle(.borderless)
-                    .font(.system(size: 12))
+                    .buttonStyle(NeonButtonStyle(size: 10, compact: true))
             }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 11)
-        .glassEffect(.regular, in: Capsule())
-        .padding(8)
+        // A pill of night sky with a neon rim, the panel's look in miniature.
+        .background(theme.background, in: Capsule())
+        .overlay {
+            Capsule().strokeBorder(
+                theme.highContrast ? AnyShapeStyle(theme.magenta) : AnyShapeStyle(theme.neonEdge),
+                lineWidth: theme.highContrast ? 1.5 : 1)
+        }
+        .neonGlow(theme.magenta, radius: 8)
+        .padding(10)
     }
 }

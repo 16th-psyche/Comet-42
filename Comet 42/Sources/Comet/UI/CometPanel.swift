@@ -178,7 +178,7 @@ final class CometPanelController: NSObject, NSWindowDelegate {
         let view = CometView(controller: controller) { [weak self] chrome, transcript in
             self?.contentMetricsChanged(chrome: chrome, transcript: transcript)
         }
-        let host = NSHostingView(rootView: view)
+        let host = NSHostingView(rootView: view.themed())
         // The window's frame is ours to set; the content fills whatever it is given.
         host.sizingOptions = []
         panel.contentView = host

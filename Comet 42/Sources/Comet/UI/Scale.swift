@@ -31,13 +31,3 @@ extension View {
         modifier(ScaledFont(size: size, weight: weight, design: design))
     }
 }
-
-/// Colours that firm up under Increase Contrast, so chips and dividers stay visible.
-struct PanelPalette {
-    let increasedContrast: Bool
-
-    var chipFill: Color { Color.primary.opacity(increasedContrast ? 0.16 : 0.07) }
-    var footerFill: Color { Color.primary.opacity(increasedContrast ? 0.10 : 0.04) }
-    var secondary: Color { increasedContrast ? Color.primary.opacity(0.8) : Color.secondary }
-    var border: Color { Color.primary.opacity(increasedContrast ? 0.5 : 0.12) }
-}

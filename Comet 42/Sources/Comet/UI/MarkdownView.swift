@@ -26,12 +26,15 @@ private struct BlocksView: View {
 
 private struct BlockView: View {
     let block: MarkdownBlock
+    @Environment(\.theme) private var theme
 
     var body: some View {
         switch block {
         case .heading(let level, let text):
+            // The top two levels carry the sunset; smaller headings stay plain so they still read.
             Text(MarkdownBlock.inline(text))
-                .scaledFont(level <= 1 ? 18 : level == 2 ? 16 : 14, weight: .semibold)
+                .scaledFont(level <= 1 ? 18 : level == 2 ? 16 : 14, weight: level <= 2 ? .bold : .semibold)
+                .foregroundStyle(level <= 2 ? AnyShapeStyle(theme.headline) : AnyShapeStyle(theme.text))
                 .padding(.top, 2)
         case .paragraph(let text):
             Text(MarkdownBlock.inline(text))
@@ -45,15 +48,15 @@ private struct BlockView: View {
         case .quote(let blocks):
             HStack(alignment: .top, spacing: 10) {
                 RoundedRectangle(cornerRadius: 1.5)
-                    .fill(Color.secondary.opacity(0.4))
+                    .fill(theme.magenta.opacity(0.7))
                     .frame(width: 3)
                 BlocksView(blocks: blocks)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(theme.textSecondary)
             }
         case .table(let table):
             TableView(table: table)
         case .rule:
-            Divider()
+            SunsetRule(height: 1)
         }
     }
 }
@@ -61,6 +64,7 @@ private struct BlockView: View {
 private struct ListView: View {
     let items: [MarkdownBlock.Item]
     let marker: (Int) -> String
+    @Environment(\.theme) private var theme
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
@@ -68,10 +72,10 @@ private struct ListView: View {
                 HStack(alignment: .firstTextBaseline, spacing: 7) {
                     if let checked = item.checked {
                         Image(systemName: checked ? "checkmark.square" : "square")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(theme.cyan)
                     } else {
                         Text(marker(index))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(theme.magenta)
                             .monospacedDigit()
                     }
                     BlocksView(blocks: item.blocks)
@@ -85,13 +89,14 @@ private struct CodeBlockView: View {
     let language: String?
     let text: String
     @State private var copied = false
+    @Environment(\.theme) private var theme
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text(language?.isEmpty == false ? language! : "code")
-                    .scaledFont(11, weight: .medium)
-                    .foregroundStyle(.secondary)
+                    .retroLabel(9.5)
+                    .foregroundStyle(theme.magenta)
                 Spacer()
                 Button {
                     NSPasteboard.general.clearContents()
@@ -99,9 +104,10 @@ private struct CodeBlockView: View {
                     copied = true
                 } label: {
                     Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc")
-                        .scaledFont(11)
+                        .retroLabel(9.5)
+                        .foregroundStyle(theme.cyan)
                 }
-                .buttonStyle(.borderless)
+                .buttonStyle(.plain)
                 .accessibilityLabel(copied ? "Code copied" : "Copy code")
             }
             .padding(.horizontal, 10)
@@ -109,17 +115,21 @@ private struct CodeBlockView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 Text(text)
                     .scaledFont(12, design: .monospaced)
+                    .foregroundStyle(theme.isDark ? theme.cyan : theme.text)
                     .fixedSize(horizontal: true, vertical: true)
                     .padding(.horizontal, 10)
                     .padding(.bottom, 10)
             }
         }
-        .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
+        // A terminal well: dark glass with a faint neon edge.
+        .background(theme.terminal, in: RoundedRectangle(cornerRadius: 8))
+        .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(theme.border, lineWidth: 1) }
     }
 }
 
 private struct TableView: View {
     let table: MarkdownBlock.Table
+    @Environment(\.theme) private var theme
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -128,10 +138,11 @@ private struct TableView: View {
                     ForEach(Array(table.header.enumerated()), id: \.offset) { index, cell in
                         Text(MarkdownBlock.inline(cell))
                             .fontWeight(.semibold)
+                            .foregroundStyle(theme.magenta)
                             .gridColumnAlignment(alignment(index))
                     }
                 }
-                Divider()
+                Rectangle().fill(theme.border).frame(height: 1)
                 ForEach(Array(table.rows.enumerated()), id: \.offset) { _, row in
                     GridRow {
                         ForEach(Array(row.enumerated()), id: \.offset) { _, cell in
@@ -142,7 +153,8 @@ private struct TableView: View {
             }
             .padding(10)
         }
-        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8))
+        .background(theme.surface, in: RoundedRectangle(cornerRadius: 8))
+        .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(theme.border, lineWidth: 1) }
     }
 
     private func alignment(_ column: Int) -> HorizontalAlignment {
@@ -159,6 +171,7 @@ private struct TableView: View {
 struct DiffView: View {
     let original: String
     let modified: String
+    @Environment(\.theme) private var theme
 
     var body: some View {
         Text(attributed)
@@ -174,14 +187,14 @@ struct DiffView: View {
                 result += AttributedString(text)
             case .inserted(let text):
                 var part = AttributedString(text)
-                part.backgroundColor = Color.green.opacity(0.22)
+                part.backgroundColor = theme.cyan.opacity(theme.isDark ? 0.24 : 0.16)
                 // Underlined too, so an insertion reads without relying on colour.
                 part.underlineStyle = .single
                 result += part
             case .deleted(let text):
                 var part = AttributedString(text)
                 part.strikethroughStyle = .single
-                part.foregroundColor = Color.red.opacity(0.8)
+                part.foregroundColor = theme.magenta.opacity(0.9)
                 result += part
             }
         }

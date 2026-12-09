@@ -271,13 +271,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             let view = SettingsView(
                 controller: controller, hotKeys: hotKeys,
                 applyHotKey: { [weak self] in self?.applyHotKey() ?? false }, updates: updates)
-            let window = NSWindow(contentViewController: NSHostingController(rootView: view))
+            let window = NSWindow(contentViewController: NSHostingController(rootView: view.themed()))
             window.title = "Comet 42 Settings"
             window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
             // A unified toolbar is what gives the sidebar its full-height, System Settings look.
             window.toolbar = NSToolbar(identifier: "CometSettings")
             window.toolbarStyle = .unified
             window.titlebarAppearsTransparent = true
+            window.backgroundColor = Theme.windowBackground
             // Each page names itself in its header, so the window title would only repeat it.
             window.titleVisibility = .hidden
             window.setContentSize(NSSize(width: 900, height: 640))
@@ -305,10 +306,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
                 controller: controller, hotKeys: hotKeys,
                 applyHotKey: { [weak self] in self?.applyHotKey() ?? false },
                 onFinish: { [weak self] tryIt in self?.finishOnboarding(tryIt: tryIt) })
-            let window = NSWindow(contentViewController: NSHostingController(rootView: view))
+            let window = NSWindow(contentViewController: NSHostingController(rootView: view.themed()))
             window.title = "Welcome to Comet 42"
             window.styleMask = [.titled, .closable, .fullSizeContentView]
             window.titlebarAppearsTransparent = true
+            window.backgroundColor = Theme.windowBackground
             window.titleVisibility = .hidden
             window.isReleasedWhenClosed = false
             window.delegate = self

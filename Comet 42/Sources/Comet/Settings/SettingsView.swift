@@ -7,6 +7,7 @@ struct SettingsView: View {
     let hotKeys: HotKeyCenter
     let applyHotKey: () -> Bool
     let updates: UpdateChecker
+    @Environment(\.theme) private var theme
 
     var body: some View {
         @Bindable var controller = controller
@@ -15,16 +16,22 @@ struct SettingsView: View {
                 Label {
                     Text(page.title)
                 } icon: {
-                    IconTile(symbol: page.symbol, color: page.color, size: 22)
+                    IconTile(symbol: page.symbol, tone: page.tone, size: 22)
                 }
                 .tag(page)
                 .padding(.vertical, 2)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .retroRowSelection(page == pageBinding.wrappedValue)
             }
+            .scrollContentBackground(.hidden)
+            .background { RetroBackground(kind: .sidebar).ignoresSafeArea() }
             .navigationSplitViewColumnWidth(min: 180, ideal: 200, max: 240)
         } detail: {
             detail(for: SettingsPage(rawValue: controller.settingsTab) ?? .general)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background { RetroBackground(kind: .window).ignoresSafeArea() }
         }
+        .toolbarBackground(.hidden, for: .windowToolbar)
         .frame(minWidth: 820, idealWidth: 900, minHeight: 560, idealHeight: 640)
     }
 
@@ -97,15 +104,11 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         }
     }
 
-    var color: Color {
+    var tone: IconTile.Tone {
         switch self {
-        case .general: return .gray
-        case .panel: return .blue
-        case .models: return .purple
-        case .tools: return .black
-        case .presets: return .pink
-        case .permissions: return .orange
-        case .about: return .indigo
+        case .general, .permissions, .about: return .sunset
+        case .panel, .presets: return .magenta
+        case .models, .tools: return .cyan
         }
     }
 }
@@ -114,13 +117,17 @@ enum SettingsPage: String, CaseIterable, Identifiable {
 
 private struct PageHeader: View {
     let page: SettingsPage
+    @Environment(\.theme) private var theme
 
     var body: some View {
         HStack(spacing: 14) {
-            IconTile(symbol: page.symbol, color: page.color, size: 40)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(page.title).font(.title2.weight(.semibold))
-                Text(page.subtitle).font(.callout).foregroundStyle(.secondary)
+            IconTile(symbol: page.symbol, tone: page.tone, size: 40)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(page.title)
+                    .retroLabel(17, weight: .heavy)
+                    .foregroundStyle(theme.headline)
+                SunsetRule(height: 1.5).frame(width: 48)
+                Text(page.subtitle).font(.callout).foregroundStyle(theme.textSecondary)
             }
             Spacer()
         }
@@ -129,6 +136,25 @@ private struct PageHeader: View {
         .padding(.bottom, 4)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// A form section with a retro header.
+private struct RetroSection<Content: View>: View {
+    let title: String
+    @ViewBuilder let content: Content
+
+    init(_ title: String, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.content = content()
+    }
+
+    var body: some View {
+        Section {
+            content
+        } header: {
+            RetroSectionHeader(title)
+        }
     }
 }
 
@@ -161,6 +187,7 @@ private struct GeneralPage: View {
 
     private var settings: AppSettings { controller.settings }
 
+    @Environment(\.theme) private var theme
     var body: some View {
         @Bindable var settings = settings
         SettingsForm(page: .general) {
@@ -174,7 +201,7 @@ private struct GeneralPage: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Open Comet 42")
                         Text("Works in any app. Select text or copy a screenshot first.")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.caption).foregroundStyle(theme.textSecondary)
                     }
                 }
                 if hotKeyFailed {
@@ -182,19 +209,19 @@ private struct GeneralPage: View {
                         "Another app already uses that shortcut. Pick a different one.",
                         systemImage: "exclamationmark.triangle.fill"
                     )
-                    .font(.callout).foregroundStyle(.orange)
+                    .font(.callout).foregroundStyle(theme.warning)
                 } else if isBareShift(settings.hotKey) {
                     Label(
                         "Shift + a key also blocks typing that character with Shift in every app.",
                         systemImage: "exclamationmark.triangle"
                     )
-                    .font(.callout).foregroundStyle(.orange)
+                    .font(.callout).foregroundStyle(theme.warning)
                 }
             } header: {
-                Text("Shortcut")
+                RetroSectionHeader("Shortcut")
             }
 
-            Section("Startup") {
+            RetroSection("Startup") {
                 DescribedToggle(
                     title: "Open at login",
                     detail: "Starts Comet 42 in the menu bar when you log in, so the shortcut always works.",
@@ -204,7 +231,7 @@ private struct GeneralPage: View {
                     if loginError != nil { launchesAtLogin = LaunchAtLogin.isEnabled }
                 }
                 if let loginError {
-                    Text(loginError).font(.caption).foregroundStyle(.orange)
+                    Text(loginError).font(.caption).foregroundStyle(theme.warning)
                 }
                 DescribedToggle(
                     title: "Check for updates",
@@ -215,7 +242,7 @@ private struct GeneralPage: View {
                 }
             }
 
-            Section("Behaviour") {
+            RetroSection("Behaviour") {
                 DescribedToggle(
                     title: "Hide the panel when you click elsewhere",
                     detail: "Turn off to keep it open, like the pin button in the panel.",
@@ -239,10 +266,10 @@ private struct GeneralPage: View {
                     Text(controller.history.chats.isEmpty
                         ? "No saved chats"
                         : "\(controller.history.chats.count) saved chat\(controller.history.chats.count == 1 ? "" : "s")")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(theme.textSecondary)
                 }
             } header: {
-                Text("History")
+                RetroSectionHeader("History")
             }
             .confirmationDialog("Delete all saved chats?", isPresented: $confirmsClear) {
                 Button("Clear History", role: .destructive) { controller.history.clear() }
@@ -250,7 +277,7 @@ private struct GeneralPage: View {
                 Text("This can’t be undone.")
             }
 
-            Section("In the panel") {
+            RetroSection("In the panel") {
                 ShortcutTip(keys: ["↩"], text: "Ask")
                 ShortcutTip(keys: ["⌘", "1–9"], text: "Run a preset")
                 ShortcutTip(keys: ["⌘", "V"], text: "Paste text, a screenshot or a file")
@@ -273,11 +300,12 @@ private struct PanelPage: View {
     let controller: CometController
     private var settings: AppSettings { controller.settings }
 
+    @Environment(\.theme) private var theme
     var body: some View {
         @Bindable var settings = settings
         let percent = Int((settings.textScale * 100).rounded())
         SettingsForm(page: .panel) {
-            Section("Text size") {
+            RetroSection("Text size") {
                 HStack(spacing: 10) {
                     Image(systemName: "textformat.size.smaller").accessibilityHidden(true)
                     Slider(value: $settings.textScale, in: AppSettings.textScaleRange, step: 0.05)
@@ -294,11 +322,11 @@ private struct PanelPage: View {
                     .font(.system(size: (15 * settings.textScale).rounded()))
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(10)
-                    .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
+                    .background(theme.surface, in: RoundedRectangle(cornerRadius: 8))
                     .accessibilityLabel("Preview of the panel text size")
             }
 
-            Section("Position") {
+            RetroSection("Position") {
                 DescribedToggle(
                     title: "Open where I last left it",
                     detail: "Off opens the panel near the top of the screen with the pointer.",
@@ -309,12 +337,12 @@ private struct PanelPage: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Size and position")
                         Text("\(Int(settings.panelWidth)) pt wide, grows up to \(Int(settings.panelMaxHeight)) pt tall")
-                            .font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                            .font(.caption).foregroundStyle(theme.textSecondary).monospacedDigit()
                     }
                 }
             }
 
-            Section("Moving and resizing") {
+            RetroSection("Moving and resizing") {
                 ShortcutTip(keys: ["drag title bar"], text: "Move the panel")
                 ShortcutTip(keys: ["drag an edge"], text: "Resize it")
                 ShortcutTip(keys: ["⌘", "+"], text: "Larger text")
@@ -333,6 +361,7 @@ private struct ModelsPage: View {
     @State private var codexModelsText = ""
     private var settings: AppSettings { controller.settings }
 
+    @Environment(\.theme) private var theme
     var body: some View {
         @Bindable var settings = settings
         SettingsForm(page: .models) {
@@ -344,13 +373,13 @@ private struct ModelsPage: View {
                     title: "Presets", detail: "A preset can override this in its own settings",
                     choice: $settings.actionModel, backends: controller.backends)
             } header: {
-                Text("Default models")
+                RetroSectionHeader("Default models")
             } footer: {
                 Text("A faster model (such as Haiku) keeps presets snappy; a larger one answers harder questions.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(theme.textSecondary)
             }
 
-            Section("Reasoning effort") {
+            RetroSection("Reasoning effort") {
                 Picker("Effort", selection: $settings.effort) {
                     Text("Default").tag("")
                     ForEach(["low", "medium", "high", "xhigh"], id: \.self) {
@@ -360,15 +389,15 @@ private struct ModelsPage: View {
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 Text("Higher effort thinks longer before answering. Default leaves it to the CLI.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(theme.textSecondary)
             }
 
-            Section("Codex") {
+            RetroSection("Codex") {
                 TextField("Extra models", text: $codexModelsText, prompt: Text("gpt-5.5, o4-mini"))
                     .onSubmit(save)
                     .onChange(of: codexModelsText) { save() }
                 Text("Comet 42 lists your Codex account’s models automatically. Add names here, separated by commas, only if one is missing.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(theme.textSecondary)
             }
         }
         .onAppear { codexModelsText = settings.codexModels.joined(separator: ", ") }
@@ -389,6 +418,7 @@ private struct ModelPicker: View {
     @Binding var choice: ModelChoice
     let backends: AIBackends
 
+    @Environment(\.theme) private var theme
     var body: some View {
         Picker(selection: $choice) {
             ForEach(AIBackend.allCases) { backend in
@@ -401,7 +431,7 @@ private struct ModelPicker: View {
         } label: {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                Text(detail).font(.caption).foregroundStyle(.secondary)
+                Text(detail).font(.caption).foregroundStyle(theme.textSecondary)
             }
         }
     }
@@ -424,6 +454,7 @@ private struct ModelPicker: View {
 private struct ToolsPage: View {
     let backends: AIBackends
 
+    @Environment(\.theme) private var theme
     var body: some View {
         SettingsForm(page: .tools) {
             ForEach(AIBackend.allCases) { backend in
@@ -434,7 +465,7 @@ private struct ToolsPage: View {
             Section {
                 HStack {
                     Text("No API keys are stored in Comet 42. Each tool uses its own sign-in.")
-                        .font(.callout).foregroundStyle(.secondary)
+                        .font(.callout).foregroundStyle(theme.textSecondary)
                     Spacer()
                     Button {
                         backends.refresh()
@@ -457,6 +488,7 @@ private struct PresetsPage: View {
 
     private var store: PresetStore { controller.presets }
 
+    @Environment(\.theme) private var theme
     var body: some View {
         VStack(spacing: 0) {
             PageHeader(page: .presets)
@@ -467,9 +499,9 @@ private struct PresetsPage: View {
                 editor
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .background(Color.primary.opacity(0.025))
+            .background(theme.surface)
             .clipShape(RoundedRectangle(cornerRadius: 10))
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.primary.opacity(0.1)))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(theme.border))
             .padding(.horizontal, 20)
             .padding(.vertical, 14)
         }
@@ -495,16 +527,17 @@ private struct PresetsPage: View {
             List(selection: $selection) {
                 ForEach(Array(store.presets.enumerated()), id: \.element.id) { index, preset in
                     HStack(spacing: 8) {
-                        IconTile(symbol: preset.symbol, color: tint(for: preset), size: 22)
+                        IconTile(symbol: preset.symbol, tone: tone(for: preset), size: 22)
                         Text(preset.name).lineLimit(1)
                         Spacer(minLength: 4)
                         if index < 9 {
                             Text("⌘\(index + 1)")
                                 .font(.caption.monospacedDigit())
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(theme.textSecondary)
                         }
                     }
                     .padding(.vertical, 2)
+                    .retroRowSelection(preset.id == selection)
                     .tag(preset.id)
                     .contextMenu { rowMenu(preset) }
                     .accessibilityElement(children: .combine)
@@ -558,7 +591,7 @@ private struct PresetsPage: View {
         if let selection, let preset = store.preset(id: selection) {
             PresetEditor(
                 preset: preset, index: store.index(of: selection) ?? 0,
-                tint: tint(for: preset), backends: controller.backends, hotKeys: hotKeys,
+                tone: tone(for: preset), backends: controller.backends, hotKeys: hotKeys,
                 takenShortcuts: takenShortcuts(except: selection)
             ) { store.upsert($0) }
             .id(selection)
@@ -568,7 +601,7 @@ private struct PresetsPage: View {
                     .font(.system(size: 34)).foregroundStyle(.tertiary)
                 Text("Select a preset to edit it").font(.headline)
                 Text("Reorder by dragging, with ↑ ↓ below, or ⌥⌘↑ / ⌥⌘↓.")
-                    .font(.callout).foregroundStyle(.secondary)
+                    .font(.callout).foregroundStyle(theme.textSecondary)
             }
         }
     }
@@ -600,8 +633,8 @@ private struct PresetsPage: View {
         return taken
     }
 
-    private func tint(for preset: Preset) -> Color {
-        preset.transformsText ? .pink : .indigo
+    private func tone(for preset: Preset) -> IconTile.Tone {
+        preset.transformsText ? .magenta : .cyan
     }
 
     private func add() {
@@ -658,7 +691,7 @@ private struct BarButton: View {
 private struct PresetEditor: View {
     @State var preset: Preset
     let index: Int
-    let tint: Color
+    let tone: IconTile.Tone
     let backends: AIBackends
     let hotKeys: HotKeyCenter
     let takenShortcuts: [HotKeyChord: String]
@@ -666,6 +699,7 @@ private struct PresetEditor: View {
     @State private var showsSymbols = false
     @State private var shortcutClash: String?
 
+    @Environment(\.theme) private var theme
     var body: some View {
         Form {
             Section {
@@ -673,7 +707,7 @@ private struct PresetEditor: View {
                     Button {
                         showsSymbols = true
                     } label: {
-                        IconTile(symbol: preset.symbol, color: tint, size: 44)
+                        IconTile(symbol: preset.symbol, tone: tone, size: 44)
                     }
                     .buttonStyle(.plain)
                     .help("Choose an icon")
@@ -688,7 +722,7 @@ private struct PresetEditor: View {
                             .labelsHidden()
                             .accessibilityLabel("Preset name")
                         Text(index < 9 ? "⌘\(index + 1) in the panel" : "No shortcut (move it into the first nine)")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.caption).foregroundStyle(theme.textSecondary)
                     }
                 }
                 .padding(.vertical, 4)
@@ -705,11 +739,11 @@ private struct PresetEditor: View {
                     Text("Instructions")
                     Spacer()
                     Text("\(preset.instructions.count) characters")
-                        .font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                        .font(.caption).foregroundStyle(theme.textSecondary).monospacedDigit()
                 }
             } footer: {
                 Text("Tell the model what to do with the selected text, pasted text or screenshot.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(theme.textSecondary)
             }
 
             Section {
@@ -728,7 +762,7 @@ private struct PresetEditor: View {
                                 preset.hotKey = nil
                                 shortcutClash = nil
                             } label: {
-                                Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                                Image(systemName: "xmark.circle.fill").foregroundStyle(theme.textSecondary)
                             }
                             .buttonStyle(.plain)
                             .help("Remove shortcut")
@@ -739,18 +773,18 @@ private struct PresetEditor: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Run from any app")
                         Text("Select text anywhere and press it. No panel opens if the result replaces the selection directly.")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.caption).foregroundStyle(theme.textSecondary)
                     }
                 }
                 if let shortcutClash {
                     Label(shortcutClash, systemImage: "exclamationmark.triangle.fill")
-                        .font(.callout).foregroundStyle(.orange)
+                        .font(.callout).foregroundStyle(theme.warning)
                 }
             } header: {
-                Text("Shortcut")
+                RetroSectionHeader("Shortcut")
             }
 
-            Section("Behaviour") {
+            RetroSection("Behaviour") {
                 DescribedToggle(
                     title: "Rewrites the text",
                     detail: "Returns only the new text, so it can replace your selection. "
@@ -784,6 +818,7 @@ private struct PresetEditor: View {
 /// A grid of fitting SF Symbols, plus a field for any other symbol name.
 private struct SymbolPicker: View {
     @Binding var selection: String
+    @Environment(\.theme) private var theme
     let onDone: () -> Void
     @State private var custom = ""
 
@@ -813,7 +848,7 @@ private struct SymbolPicker: View {
                             .frame(width: 32, height: 32)
                             .background(
                                 RoundedRectangle(cornerRadius: 7).fill(
-                                    selection == symbol ? Color.accentColor.opacity(0.25) : Color.primary.opacity(0.05)))
+                                    selection == symbol ? theme.magenta.opacity(0.25) : theme.surface))
                     }
                     .buttonStyle(.plain)
                     .help(symbol)
@@ -843,25 +878,26 @@ private struct SymbolPicker: View {
 private struct PermissionsPage: View {
     let controller: CometController
 
+    @Environment(\.theme) private var theme
     var body: some View {
         SettingsForm(page: .permissions) {
             Section {
                 HStack(alignment: .top, spacing: 12) {
-                    IconTile(symbol: "accessibility", color: .blue, size: 34)
+                    IconTile(symbol: "accessibility", tone: .cyan, size: 34)
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
                             Text("Accessibility").font(.headline)
                             Spacer()
                             if controller.accessibilityTrusted {
-                                StatusBadge(text: "Allowed", color: .green)
+                                StatusBadge(text: "Allowed", color: theme.cyan)
                             } else {
-                                StatusBadge(text: "Not allowed", color: .orange)
+                                StatusBadge(text: "Not allowed", color: theme.warning)
                             }
                         }
                         Text(
                             "Lets Comet 42 read the text you select in other apps and paste results back. "
                                 + "Nothing is read until you press the shortcut.")
-                            .font(.callout).foregroundStyle(.secondary)
+                            .font(.callout).foregroundStyle(theme.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
                         if !controller.accessibilityTrusted {
                             Button("Open Accessibility Settings") {
@@ -876,14 +912,14 @@ private struct PermissionsPage: View {
             }
             Section {
                 HStack(alignment: .top, spacing: 12) {
-                    IconTile(symbol: "doc.on.clipboard", color: .gray, size: 34)
+                    IconTile(symbol: "doc.on.clipboard", tone: .cyan, size: 34)
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Clipboard").font(.headline)
                         Text(
                             "Comet 42 watches only when the clipboard changes, so it can offer a fresh "
                                 + "screenshot. When it borrows the clipboard to copy or paste, it puts your "
                                 + "content back afterwards.")
-                            .font(.callout).foregroundStyle(.secondary)
+                            .font(.callout).foregroundStyle(theme.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -902,18 +938,32 @@ private struct AboutPage: View {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
     }
 
+    @Environment(\.theme) private var theme
     var body: some View {
         VStack(spacing: 14) {
             Spacer()
-            Image(nsImage: NSApp.applicationIconImage)
-                .resizable()
-                .frame(width: 112, height: 112)
-                .accessibilityHidden(true)
-            Text("Comet 42").font(.largeTitle.weight(.semibold))
-            Text("Version \(version)").foregroundStyle(.secondary)
+            // The icon rises in front of a striped sun, sitting on the horizon line.
+            ZStack {
+                StripedSun()
+                    .frame(width: 190, height: 190)
+                    .opacity(theme.isDark ? 0.85 : 0.7)
+                    .offset(y: -14)
+                Image(nsImage: NSApp.applicationIconImage)
+                    .resizable()
+                    .frame(width: 112, height: 112)
+                    .shadow(color: .black.opacity(0.35), radius: 10, y: 6)
+            }
+            .frame(height: 170)
+            .accessibilityHidden(true)
+            SunsetRule(height: 1.5).frame(width: 260)
+            Text("Comet 42")
+                .retroLabel(30, weight: .heavy)
+                .foregroundStyle(theme.headline)
+                .padding(.top, 6)
+            Text("Version \(version)").retroLabel(11).foregroundStyle(theme.cyan)
             Text("Ask about selected text, pasted content or screenshots, using your Claude or Codex CLI.")
                 .multilineTextAlignment(.center)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(theme.textSecondary)
                 .frame(maxWidth: 380)
             updateStatus
             HStack(spacing: 10) {
@@ -922,11 +972,12 @@ private struct AboutPage: View {
                         .appending(path: "Comet/presets.json")
                     NSWorkspace.shared.activateFileViewerSelecting([url])
                 }
+                .buttonStyle(NeonButtonStyle())
             }
             .padding(.top, 6)
             Spacer()
             Text("Open source under the GNU AGPL-3.0")
-                .font(.caption).foregroundStyle(.tertiary)
+                .retroLabel(9.5).foregroundStyle(theme.textSecondary)
                 .padding(.bottom, 16)
         }
         .frame(maxWidth: .infinity)
@@ -939,20 +990,20 @@ private struct AboutPage: View {
                 switch updates.state {
                 case .checking:
                     ProgressView().controlSize(.small)
-                    Text("Checking for updates…").foregroundStyle(.secondary)
+                    Text("Checking for updates…").foregroundStyle(theme.textSecondary)
                 case .upToDate:
                     Label("Comet 42 is up to date", systemImage: "checkmark.circle.fill")
-                        .foregroundStyle(.green)
+                        .foregroundStyle(theme.cyan)
                 case .available(let release):
                     Label("Version \(release.version) is available", systemImage: "arrow.down.circle.fill")
-                        .foregroundStyle(.tint)
+                        .foregroundStyle(theme.magenta)
                 case .downloading(let version, _):
-                    Text("Downloading version \(version)…").foregroundStyle(.secondary)
+                    Text("Downloading version \(version)…").foregroundStyle(theme.textSecondary)
                 case .installing(let version):
                     ProgressView().controlSize(.small)
-                    Text("Installing version \(version). Comet 42 will reopen…").foregroundStyle(.secondary)
+                    Text("Installing version \(version). Comet 42 will reopen…").foregroundStyle(theme.textSecondary)
                 case .failed(let message, _):
-                    Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                    Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(theme.warning)
                         .multilineTextAlignment(.leading)
                         .frame(maxWidth: 420)
                 case .idle:
@@ -968,18 +1019,23 @@ private struct AboutPage: View {
                 switch updates.state {
                 case .available(let release):
                     Button("Install and Relaunch") { updates.install() }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(SunsetButtonStyle())
                         .help("Downloads the update, checks its signature, replaces this copy and reopens it")
                     Button("What’s New") { NSWorkspace.shared.open(release.page) }
+                        .buttonStyle(NeonButtonStyle())
                 case .downloading:
                     Button("Cancel") { updates.cancelInstall() }
+                        .buttonStyle(NeonButtonStyle())
                 case .failed(_, let page?):
                     Button("Download from GitHub") { NSWorkspace.shared.open(page) }
+                        .buttonStyle(SunsetButtonStyle())
                     Button("Try Again") { Task { await updates.check() } }
+                        .buttonStyle(NeonButtonStyle())
                 case .installing, .checking:
                     EmptyView()
                 default:
                     Button("Check Now") { Task { await updates.check() } }
+                        .buttonStyle(NeonButtonStyle())
                         .disabled(updates.currentVersion == nil)
                 }
             }

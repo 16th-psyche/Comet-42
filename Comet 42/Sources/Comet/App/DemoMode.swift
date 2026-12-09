@@ -40,10 +40,12 @@ private final class DemoDelegate: NSObject, NSApplicationDelegate {
 
         let settings = AppSettings()
         settings.persists = false
-        settings.textScale = 1
+        settings.textScale = Self.value(after: "--scale").flatMap(Double.init) ?? 1
         settings.hidesOnFocusLoss = false
         settings.remembersPanelPosition = false
-        settings.panelWidth = 660
+        settings.panelWidth = Self.value(after: "--width").flatMap(Double.init) ?? 660
+        // Increase Contrast can't be switched on for one app, so the demo can force its theme.
+        ThemeOverride.forceHighContrast = CommandLine.arguments.contains("--contrast")
         settings.panelMaxHeight = 600
         settings.chatModel = ModelChoice(backend: .claude, model: "sonnet")
 
@@ -93,6 +95,13 @@ private final class DemoDelegate: NSObject, NSApplicationDelegate {
             }
             fflush(stdout)
         }
+    }
+
+    /// The argument after `flag`, as in `--scale 1.6`.
+    private static func value(after flag: String) -> String? {
+        let arguments = CommandLine.arguments
+        guard let index = arguments.firstIndex(of: flag), arguments.indices.contains(index + 1) else { return nil }
+        return arguments[index + 1]
     }
 
     private func loadRewrite(_ session: CometSession) {
@@ -150,16 +159,17 @@ private final class DemoDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func showSettings(settings: AppSettings) {
-        controller.settingsTab = "presets"
+        controller.settingsTab = Self.value(after: "--tab") ?? "presets"
         let view = SettingsView(
             controller: controller, hotKeys: HotKeyCenter(), applyHotKey: { true },
             updates: UpdateChecker())
-        let window = NSWindow(contentViewController: NSHostingController(rootView: view))
+        let window = NSWindow(contentViewController: NSHostingController(rootView: view.themed()))
         window.title = "Comet 42 Settings"
         window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
         window.toolbar = NSToolbar(identifier: "CometDemoSettings")
         window.toolbarStyle = .unified
         window.titlebarAppearsTransparent = true
+        window.backgroundColor = Theme.windowBackground
         window.titleVisibility = .hidden
         window.setContentSize(NSSize(width: 900, height: 600))
         window.center()
@@ -173,9 +183,10 @@ private final class DemoDelegate: NSObject, NSApplicationDelegate {
     private func showOnboarding() {
         let view = OnboardingView(
             controller: controller, hotKeys: HotKeyCenter(), applyHotKey: { true }, onFinish: { _ in })
-        let window = NSWindow(contentViewController: NSHostingController(rootView: view))
+        let window = NSWindow(contentViewController: NSHostingController(rootView: view.themed()))
         window.styleMask = [.titled, .closable, .fullSizeContentView]
         window.titlebarAppearsTransparent = true
+        window.backgroundColor = Theme.windowBackground
         window.titleVisibility = .hidden
         window.center()
         onboardingWindow = window

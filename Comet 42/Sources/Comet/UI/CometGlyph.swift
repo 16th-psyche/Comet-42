@@ -3,7 +3,34 @@ import SwiftUI
 
 /// The comet mark: a round head flying to the upper right, a tapered tail and two streaks.
 nonisolated struct CometGlyph: Shape {
+    /// Cuts synthwave sun slices across the lower half of the head; too fine for the menu bar.
+    var striped = false
+
     func path(in rect: CGRect) -> Path {
+        let (head, rest) = parts(in: rect)
+        guard striped else {
+            var path = head
+            path.addPath(rest)
+            return path
+        }
+        let side = min(rect.width, rect.height)
+        let origin = CGPoint(x: rect.midX - side / 2, y: rect.midY - side / 2)
+        // The head spans 0.08–0.48 of the height; slices widen toward its base, like the sun's.
+        // Only the head is sliced; the tail is laid back over it whole.
+        var slices = Path()
+        var y = 0.29
+        var gap = 0.024
+        while y < 0.47 {
+            slices.addRect(
+                CGRect(x: origin.x + 0.5 * side, y: origin.y + y * side, width: 0.45 * side, height: gap * side))
+            y += gap + 0.042
+            gap *= 1.35
+        }
+        return head.subtracting(slices).union(rest)
+    }
+
+    /// The head disc, and everything else (tail and streaks).
+    private func parts(in rect: CGRect) -> (head: Path, rest: Path) {
         let side = min(rect.width, rect.height)
         let origin = CGPoint(x: rect.midX - side / 2, y: rect.midY - side / 2)
         func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
@@ -34,9 +61,10 @@ nonisolated struct CometGlyph: Shape {
             path.closeSubpath()
         }
 
-        var path = Path()
-        path.addEllipse(
+        var disc = Path()
+        disc.addEllipse(
             in: CGRect(x: head.x - radius, y: head.y - radius, width: radius * 2, height: radius * 2))
+        var path = Path()
         wedge(&path, from: head, width: radius * 0.86, to: tip)
         let gap = radius * 1.45
         wedge(
@@ -45,7 +73,7 @@ nonisolated struct CometGlyph: Shape {
         wedge(
             &path, from: offset(head, across: -gap, along: radius * 0.35), width: side * 0.045,
             to: offset(head, across: -gap, along: length * 0.5))
-        return path
+        return (disc, path)
     }
 
     /// The menu-bar icon: a template image, so macOS tints it for light and dark menu bars.
@@ -63,19 +91,22 @@ nonisolated struct CometGlyph: Shape {
     }
 }
 
-/// The glyph in the app icon's colours, sized with the panel's text scale.
+/// The panel's comet: the sunset gradient, a sliced sun for a head and a soft neon glow; sized
+/// with the panel's text scale.
 struct CometMark: View {
     let size: CGFloat
     @Environment(\.uiScale) private var scale
+    @Environment(\.theme) private var theme
 
     var body: some View {
-        CometGlyph()
+        CometGlyph(striped: size * scale >= 14)
             .fill(
                 LinearGradient(
-                    colors: [Color(red: 0.62, green: 0.93, blue: 1), Color(red: 0.6, green: 0.45, blue: 1)],
+                    colors: [Color(hex: 0xFFD23F), Color(hex: 0xFF9E3D), Color(hex: 0xFF3EA5), theme.violet],
                     startPoint: .topTrailing, endPoint: .bottomLeading)
             )
             .frame(width: (size * scale).rounded(), height: (size * scale).rounded())
+            .neonGlow(Color(hex: 0xFF3EA5), radius: 4)
             .accessibilityHidden(true)
     }
 }
