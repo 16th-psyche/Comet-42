@@ -414,7 +414,7 @@ covered in the [developer notes](Comet%2042/README.md).
 | `Comet 42/Sources/Comet/Platform/` | Launch at login, update check and in-app installer |
 | `Comet 42/Sources/Comet/Presets/` | Preset model, built-ins and storage |
 | `Comet 42/Sources/Comet/Settings/` | Settings window |
-| `Comet 42/Sources/Comet/UI/` | Panel, chat, Markdown, diff, HUD, the comet glyph and the synthwave theme |
+| `Comet 42/Sources/Comet/UI/` | Panel, chat, Markdown, diff, HUD, the comet glyph and the vintage-print theme |
 | `Comet 42/Scripts/build-app.sh` | Builds, signs and installs the app |
 | `Comet 42/Scripts/release.sh` | Builds the release DMG, ZIP and checksums |
 | `docs/releases/` | Release notes, one file per tag |

@@ -31,3 +31,20 @@ extension View {
         modifier(ScaledFont(size: size, weight: weight, design: design))
     }
 }
+
+private struct NamedScaledFont: ViewModifier {
+    @Environment(\.uiScale) private var scale
+    let name: String
+    let size: CGFloat
+
+    func body(content: Content) -> some View {
+        content.font(.custom(name, fixedSize: (size * scale).rounded()))
+    }
+}
+
+extension View {
+    /// A named face (the typewriter labels, the poster titles) at the reader's text size.
+    func scaledFont(named name: String, _ size: CGFloat) -> some View {
+        modifier(NamedScaledFont(name: name, size: size))
+    }
+}

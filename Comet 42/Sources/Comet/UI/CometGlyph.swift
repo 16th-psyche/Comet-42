@@ -91,22 +91,25 @@ nonisolated struct CometGlyph: Shape {
     }
 }
 
-/// The panel's comet: the sunset gradient, a sliced sun for a head and a soft neon glow; sized
-/// with the panel's text scale.
+/// The panel's comet, printed in the three stripe inks (mustard head, orange, rust tail) with a
+/// teal plate slightly out of register; sized with the panel's text scale.
 struct CometMark: View {
     let size: CGFloat
     @Environment(\.uiScale) private var scale
     @Environment(\.theme) private var theme
 
     var body: some View {
+        let colours = theme.stripeColours
+        let stops = colours.enumerated().flatMap { index, colour in
+            [
+                Gradient.Stop(color: colour, location: CGFloat(index) / CGFloat(colours.count)),
+                Gradient.Stop(color: colour, location: CGFloat(index + 1) / CGFloat(colours.count))
+            ]
+        }
         CometGlyph(striped: size * scale >= 14)
-            .fill(
-                LinearGradient(
-                    colors: [Color(hex: 0xFFD23F), Color(hex: 0xFF9E3D), Color(hex: 0xFF3EA5), theme.violet],
-                    startPoint: .topTrailing, endPoint: .bottomLeading)
-            )
+            .fill(LinearGradient(stops: stops, startPoint: .topTrailing, endPoint: .bottomLeading))
+            .printShadow(theme.teal.opacity(0.8), offset: max(1, (size * scale) / 16))
             .frame(width: (size * scale).rounded(), height: (size * scale).rounded())
-            .neonGlow(Color(hex: 0xFF3EA5), radius: 4)
             .accessibilityHidden(true)
     }
 }

@@ -106,9 +106,9 @@ enum SettingsPage: String, CaseIterable, Identifiable {
 
     var tone: IconTile.Tone {
         switch self {
-        case .general, .permissions, .about: return .sunset
-        case .panel, .presets: return .magenta
-        case .models, .tools: return .cyan
+        case .general, .permissions, .about: return .mustard
+        case .panel, .presets: return .rust
+        case .models, .tools: return .teal
         }
     }
 }
@@ -124,9 +124,8 @@ private struct PageHeader: View {
             IconTile(symbol: page.symbol, tone: page.tone, size: 40)
             VStack(alignment: .leading, spacing: 4) {
                 Text(page.title)
-                    .retroLabel(17, weight: .heavy)
-                    .foregroundStyle(theme.headline)
-                SunsetRule(height: 1.5).frame(width: 48)
+                    .retroTitle(24)
+                StripeRule(height: 5).frame(width: 56)
                 Text(page.subtitle).font(.callout).foregroundStyle(theme.textSecondary)
             }
             Spacer()
@@ -634,7 +633,7 @@ private struct PresetsPage: View {
     }
 
     private func tone(for preset: Preset) -> IconTile.Tone {
-        preset.transformsText ? .magenta : .cyan
+        preset.transformsText ? .rust : .teal
     }
 
     private func add() {
@@ -848,7 +847,7 @@ private struct SymbolPicker: View {
                             .frame(width: 32, height: 32)
                             .background(
                                 RoundedRectangle(cornerRadius: 7).fill(
-                                    selection == symbol ? theme.magenta.opacity(0.25) : theme.surface))
+                                    selection == symbol ? theme.accent.opacity(0.25) : theme.surface))
                     }
                     .buttonStyle(.plain)
                     .help(symbol)
@@ -883,13 +882,13 @@ private struct PermissionsPage: View {
         SettingsForm(page: .permissions) {
             Section {
                 HStack(alignment: .top, spacing: 12) {
-                    IconTile(symbol: "accessibility", tone: .cyan, size: 34)
+                    IconTile(symbol: "accessibility", tone: .teal, size: 34)
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
                             Text("Accessibility").font(.headline)
                             Spacer()
                             if controller.accessibilityTrusted {
-                                StatusBadge(text: "Allowed", color: theme.cyan)
+                                StatusBadge(text: "Allowed", color: theme.teal)
                             } else {
                                 StatusBadge(text: "Not allowed", color: theme.warning)
                             }
@@ -912,7 +911,7 @@ private struct PermissionsPage: View {
             }
             Section {
                 HStack(alignment: .top, spacing: 12) {
-                    IconTile(symbol: "doc.on.clipboard", tone: .cyan, size: 34)
+                    IconTile(symbol: "doc.on.clipboard", tone: .teal, size: 34)
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Clipboard").font(.headline)
                         Text(
@@ -955,12 +954,11 @@ private struct AboutPage: View {
             }
             .frame(height: 170)
             .accessibilityHidden(true)
-            SunsetRule(height: 1.5).frame(width: 260)
+            StripeRule(height: 7).frame(width: 260)
             Text("Comet 42")
-                .retroLabel(30, weight: .heavy)
-                .foregroundStyle(theme.headline)
+                .retroTitle(44)
                 .padding(.top, 6)
-            Text("Version \(version)").retroLabel(11).foregroundStyle(theme.cyan)
+            Text("Version \(version)").retroLabel(11).foregroundStyle(theme.teal)
             Text("Ask about selected text, pasted content or screenshots, using your Claude or Codex CLI.")
                 .multilineTextAlignment(.center)
                 .foregroundStyle(theme.textSecondary)
@@ -972,7 +970,7 @@ private struct AboutPage: View {
                         .appending(path: "Comet/presets.json")
                     NSWorkspace.shared.activateFileViewerSelecting([url])
                 }
-                .buttonStyle(NeonButtonStyle())
+                .buttonStyle(InkButtonStyle())
             }
             .padding(.top, 6)
             Spacer()
@@ -993,10 +991,10 @@ private struct AboutPage: View {
                     Text("Checking for updates…").foregroundStyle(theme.textSecondary)
                 case .upToDate:
                     Label("Comet 42 is up to date", systemImage: "checkmark.circle.fill")
-                        .foregroundStyle(theme.cyan)
+                        .foregroundStyle(theme.teal)
                 case .available(let release):
                     Label("Version \(release.version) is available", systemImage: "arrow.down.circle.fill")
-                        .foregroundStyle(theme.magenta)
+                        .foregroundStyle(theme.accent)
                 case .downloading(let version, _):
                     Text("Downloading version \(version)…").foregroundStyle(theme.textSecondary)
                 case .installing(let version):
@@ -1019,23 +1017,23 @@ private struct AboutPage: View {
                 switch updates.state {
                 case .available(let release):
                     Button("Install and Relaunch") { updates.install() }
-                        .buttonStyle(SunsetButtonStyle())
+                        .buttonStyle(StampButtonStyle())
                         .help("Downloads the update, checks its signature, replaces this copy and reopens it")
                     Button("What’s New") { NSWorkspace.shared.open(release.page) }
-                        .buttonStyle(NeonButtonStyle())
+                        .buttonStyle(InkButtonStyle())
                 case .downloading:
                     Button("Cancel") { updates.cancelInstall() }
-                        .buttonStyle(NeonButtonStyle())
+                        .buttonStyle(InkButtonStyle())
                 case .failed(_, let page?):
                     Button("Download from GitHub") { NSWorkspace.shared.open(page) }
-                        .buttonStyle(SunsetButtonStyle())
+                        .buttonStyle(StampButtonStyle())
                     Button("Try Again") { Task { await updates.check() } }
-                        .buttonStyle(NeonButtonStyle())
+                        .buttonStyle(InkButtonStyle())
                 case .installing, .checking:
                     EmptyView()
                 default:
                     Button("Check Now") { Task { await updates.check() } }
-                        .buttonStyle(NeonButtonStyle())
+                        .buttonStyle(InkButtonStyle())
                         .disabled(updates.currentVersion == nil)
                 }
             }

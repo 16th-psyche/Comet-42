@@ -33,7 +33,7 @@ struct CometView: View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(spacing: 0) {
                 header
-                SunsetRule(height: 1.5)
+                StripeRule(height: 5)
                 if !controller.accessibilityTrusted { accessibilityBanner }
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -64,14 +64,13 @@ struct CometView: View {
         .background { RetroBackground(kind: .panel) }
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay {
-            // A neon edge; solid and heavier under Increase Contrast.
+            // A thin printed edge; solid and heavier under Increase Contrast.
             if theme.highContrast {
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .strokeBorder(theme.magenta, lineWidth: 1.5)
+                    .strokeBorder(theme.accent, lineWidth: 1.5)
             } else {
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .strokeBorder(theme.neonEdge, lineWidth: 1)
-                    .opacity(theme.isDark ? 0.7 : 0.5)
+                    .strokeBorder(theme.edge, lineWidth: 1)
             }
         }
         .overlay(alignment: .bottomTrailing) { ResizeGrip() }
@@ -88,12 +87,11 @@ struct CometView: View {
         HStack(spacing: 8) {
             CometMark(size: 16)
             Text("Comet 42")
-                .retroLabel(12.5, weight: .bold)
-                .foregroundStyle(theme.headline)
+                .retroTitle(17)
                 .accessibilityAddTraits(.isHeader)
             if let app = session.sourceApp, let name = app.localizedName {
                 HStack(spacing: 5) {
-                    Text("▸").foregroundStyle(theme.magenta)
+                    Text("▸").foregroundStyle(theme.accent)
                     if let icon = app.icon {
                         Image(nsImage: icon).resizable().frame(width: 14, height: 14)
                             .accessibilityHidden(true)
@@ -137,21 +135,26 @@ struct CometView: View {
     }
 
     private var panelMenu: some View {
-        Menu {
-            Button("Larger Text") { settings.stepTextScale(by: 0.1) }
-            Button("Smaller Text") { settings.stepTextScale(by: -0.1) }
-            Button("Actual Size") { settings.textScale = 1 }
-            Divider()
-            Button("Reset Size and Position") { controller.resetPanelGeometry() }
-            Toggle("Remember Position", isOn: Bindable(settings).remembersPanelPosition)
+        PaperMenu(id: "text") {
+            [
+                .header("Text size \(Int((settings.textScale * 100).rounded()))%"),
+                .action("Larger Text", symbol: "plus", hint: "⌘+") { settings.stepTextScale(by: 0.1) },
+                .action("Smaller Text", symbol: "minus", hint: "⌘−") { settings.stepTextScale(by: -0.1) },
+                .action("Actual Size", symbol: "textformat.size", hint: "⌘0") { settings.textScale = 1 },
+                .divider(),
+                .action("Reset Size and Position", symbol: "arrow.counterclockwise") {
+                    controller.resetPanelGeometry()
+                },
+                .action("Remember Position", checked: settings.remembersPanelPosition) {
+                    settings.remembersPanelPosition.toggle()
+                }
+            ]
         } label: {
             Image(systemName: "textformat.size")
                 .scaledFont(13)
                 .frame(width: 26, height: 24)
                 .contentShape(Rectangle())
         }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
         .fixedSize()
         .foregroundStyle(theme.textSecondary)
         .help("Text size and panel options (⌘+ ⌘− ⌘0)")
@@ -190,7 +193,7 @@ struct CometView: View {
                 .fixedSize(horizontal: false, vertical: true)
             Spacer()
             Button("Open Settings") { Permissions.openAccessibilitySettings() }
-                .buttonStyle(NeonButtonStyle(size: 10, compact: true))
+                .buttonStyle(InkButtonStyle(size: 10, compact: true))
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
@@ -225,14 +228,14 @@ struct CometView: View {
                                 .accessibilityHidden(true)
                             Label("Attach clipboard image", systemImage: "plus")
                                 .retroLabel(10.5)
-                                .foregroundStyle(theme.cyan)
+                                .foregroundStyle(theme.teal)
                         }
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)
                         .background(
                             RoundedRectangle(cornerRadius: 7)
                                 .strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
-                                .foregroundStyle(theme.cyan.opacity(0.7)))
+                                .foregroundStyle(theme.teal.opacity(0.7)))
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -303,7 +306,7 @@ struct CometView: View {
             TextField(placeholder, text: Bindable(session).draft, axis: .vertical)
                 .textFieldStyle(.plain)
                 .scaledFont(17)
-                .tint(theme.cyan)
+                .tint(theme.teal)
                 .lineLimit(1...8)
                 .focused($composerFocused)
                 .onSubmit(submit)
@@ -322,8 +325,7 @@ struct CometView: View {
                 Button(action: controller.stop) {
                     Image(systemName: "stop.circle.fill")
                         .scaledFont(20)
-                        .foregroundStyle(theme.magenta)
-                        .neonGlow(theme.magenta, radius: 5)
+                        .foregroundStyle(theme.accent)
                         .frame(width: 28, height: 28)
                         .contentShape(Rectangle())
                 }
@@ -385,7 +387,7 @@ struct CometView: View {
                     let selected = index == searchIndex
                     HStack(spacing: 8) {
                         Image(systemName: preset.symbol).frame(width: 18)
-                            .foregroundStyle(selected ? theme.cyan : theme.magenta)
+                            .foregroundStyle(selected ? theme.teal : theme.accent)
                         Text(preset.name).scaledFont(13)
                         Spacer()
                         if let number = controller.presets.index(of: preset.id), number < 9 {
@@ -400,8 +402,7 @@ struct CometView: View {
                             .fill(selected ? theme.surfaceHover : .clear))
                     .overlay(alignment: .leading) {
                         if selected {
-                            Capsule().fill(theme.cyan).frame(width: 2.5).padding(.vertical, 5)
-                                .neonGlow(theme.cyan, radius: 4)
+                            Capsule().fill(theme.teal).frame(width: 2.5).padding(.vertical, 5)
                         }
                     }
                     .contentShape(Rectangle())
@@ -432,33 +433,32 @@ struct CometView: View {
 
     /// Every preset in one place, however many there are; the chips beside it only scroll.
     private var presetsMenu: some View {
-        Menu {
-            ForEach(Array(controller.presets.presets.enumerated()), id: \.element.id) { index, preset in
-                Button {
-                    controller.run(preset)
-                } label: {
-                    Label(index < 9 ? "\(preset.name)    ⌘\(index + 1)" : preset.name, systemImage: preset.symbol)
+        PaperMenu(id: "presets") {
+            Array(controller.presets.presets.enumerated()).map { index, preset in
+                PaperMenuItem.action(
+                    preset.name, symbol: preset.symbol, hint: index < 9 ? "⌘\(index + 1)" : nil,
+                    id: preset.id.uuidString
+                ) { controller.run(preset) }
+            } + [
+                .divider(),
+                .action("Search Presets…", symbol: "magnifyingglass", hint: "/") {
+                    session.draft = "/"
+                    composerFocused = true
+                },
+                .action("Edit Presets…", symbol: "slider.horizontal.3") {
+                    controller.editPreset(controller.presets.presets.first?.id ?? UUID())
                 }
-            }
-            Divider()
-            Button("Search Presets…  /") {
-                session.draft = "/"
-                composerFocused = true
-            }
-            Button("Edit Presets…") { controller.editPreset(controller.presets.presets.first?.id ?? UUID()) }
+            ]
         } label: {
             HStack(spacing: 4) {
                 Label("Presets", systemImage: "square.grid.2x2")
                 Image(systemName: "chevron.down").scaledFont(8, weight: .bold).accessibilityHidden(true)
             }
                 .retroLabel(10.5)
-                .foregroundStyle(theme.magenta)
+                .foregroundStyle(theme.accent)
                 .padding(.vertical, 6)
                 .contentShape(Rectangle())
         }
-        .menuStyle(.button)
-        .buttonStyle(.plain)
-        .menuIndicator(.visible)
         .fixedSize()
         .disabled(session.isRunning)
         .help("All presets (type / to search)")
@@ -547,7 +547,7 @@ struct CometView: View {
             // The grid floor the comet flies over.
             ZStack {
                 theme.floor
-                if theme.showsGrid { PerspectiveGrid().opacity(0.8) }
+                if theme.printEffects { HalftoneField(color: theme.text.opacity(theme.isDark ? 0.08 : 0.07)).opacity(0.8) }
             }
         }
         .overlay(alignment: .top) { Rectangle().fill(theme.border).frame(height: 1) }
@@ -602,13 +602,12 @@ private struct TurnView: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
                 if let symbol = turn.presetSymbol {
-                    Image(systemName: symbol).foregroundStyle(theme.magenta)
-                        .neonGlow(theme.magenta, radius: 3)
+                    Image(systemName: symbol).foregroundStyle(theme.accent)
                 }
                 if turn.presetName != nil {
                     Text(turn.display)
                         .retroLabel(11.5, weight: .bold)
-                        .foregroundStyle(theme.magenta)
+                        .foregroundStyle(theme.accent)
                 } else {
                     Text(turn.display)
                         .scaledFont(13, weight: .semibold)
@@ -622,7 +621,7 @@ private struct TurnView: View {
                     .lineLimit(2)
                     .padding(.leading, 8)
                     .overlay(alignment: .leading) {
-                        Rectangle().fill(theme.magenta.opacity(0.6)).frame(width: 2)
+                        Rectangle().fill(theme.accent.opacity(0.6)).frame(width: 2)
                     }
             }
             if !turn.images.isEmpty {
@@ -662,7 +661,7 @@ private struct TurnView: View {
                         Button(action: controller.retry) {
                             Label("Retry", systemImage: "arrow.clockwise")
                         }
-                        .buttonStyle(NeonButtonStyle(size: 10.5))
+                        .buttonStyle(InkButtonStyle(size: 10.5))
                     }
                 }
                 .accessibilityElement(children: .combine)
@@ -672,7 +671,7 @@ private struct TurnView: View {
                     ProgressView().controlSize(.small)
                     Text(turn.isThinking ? "Thinking…" : "Working…")
                         .retroLabel(11)
-                        .foregroundStyle(theme.cyan)
+                        .foregroundStyle(theme.teal)
                 }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(turn.isThinking ? "Thinking" : "Working")
@@ -691,19 +690,19 @@ private struct TurnView: View {
                     .frame(minHeight: 90, maxHeight: 260)
                     .background(theme.surface, in: RoundedRectangle(cornerRadius: 8))
                     .overlay {
-                        RoundedRectangle(cornerRadius: 8).strokeBorder(theme.cyan.opacity(0.6), lineWidth: 1)
+                        RoundedRectangle(cornerRadius: 8).strokeBorder(theme.teal.opacity(0.6), lineWidth: 1)
                     }
-                    .tint(theme.cyan)
+                    .tint(theme.teal)
                     .accessibilityLabel("Edit answer")
                 HStack(spacing: 8) {
                     Button("Done") {
                         controller.editAnswer(id: turn.id, text: draft)
                         isEditing = false
                     }
-                    .buttonStyle(SunsetButtonStyle(size: 10.5))
+                    .buttonStyle(StampButtonStyle(size: 10.5))
                     .keyboardShortcut(.return, modifiers: .command)
                     Button("Cancel") { isEditing = false }
-                        .buttonStyle(NeonButtonStyle(size: 10.5))
+                        .buttonStyle(InkButtonStyle(size: 10.5))
                 }
             } else if turn.showsDiff, showsDiff, !turn.isStreaming, let original = turn.original {
                 DiffView(original: original, modified: turn.display)
@@ -733,7 +732,7 @@ private struct TurnView: View {
 
     private func actionRow(compact: Bool) -> some View {
         let replaces = isLast && canReplace
-        let secondary = NeonButtonStyle(size: 10.5, compact: compact)
+        let secondary = InkButtonStyle(size: 10.5, compact: compact)
         return HStack(spacing: 8) {
             if replaces {
                 Button {
@@ -741,7 +740,7 @@ private struct TurnView: View {
                 } label: {
                     Label("Replace", systemImage: "arrow.uturn.left.circle")
                 }
-                .buttonStyle(SunsetButtonStyle(size: 10.5))
+                .buttonStyle(StampButtonStyle(size: 10.5))
                 .keyboardShortcut(.return, modifiers: .command)
                 .help("Paste over the original selection (⌘↩)")
                 .accessibilityHint("Pastes this answer over the text you selected")
@@ -818,7 +817,7 @@ private struct ContextChip: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Image(systemName: text.symbol).foregroundStyle(theme.cyan)
+            Image(systemName: text.symbol).foregroundStyle(theme.teal)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
                 Text(preview).scaledFont(12).lineLimit(1)
@@ -832,7 +831,7 @@ private struct ContextChip: View {
         .padding(.leading, 8)
         .padding(.trailing, 2)
         .padding(.vertical, 3)
-        .background(NeonChipBackground())
+        .background(TagBackground())
         .help(String(text.text.prefix(600)))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(text.title), \(text.text.count) characters: \(preview.prefix(200))")
@@ -857,7 +856,7 @@ private struct ImageChip: View {
         .padding(.leading, 5)
         .padding(.trailing, 2)
         .padding(.vertical, 3)
-        .background(NeonChipBackground())
+        .background(TagBackground())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Image: \(image.name)")
         .accessibilityAction(named: "Remove", onRemove)
@@ -898,8 +897,7 @@ private struct HeaderIconButton: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .foregroundStyle(isOn ? theme.magenta : theme.textSecondary)
-        .neonGlow(theme.magenta, radius: 4, enabled: isOn)
+        .foregroundStyle(isOn ? theme.accent : theme.textSecondary)
         .help(help)
         .accessibilityLabel(label)
     }
@@ -914,11 +912,11 @@ private struct PresetChip: View {
     var body: some View {
         let button = Button(action: action) {
             HStack(spacing: 6) {
-                Image(systemName: preset.symbol).foregroundStyle(theme.cyan)
+                Image(systemName: preset.symbol).foregroundStyle(theme.teal)
                 Text(preset.name).retroLabel(10.5)
             }
         }
-        .buttonStyle(NeonChipStyle())
+        .buttonStyle(TagChipStyle())
         if index < 9 {
             button
                 .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command)
@@ -971,7 +969,7 @@ private struct UpdateFooterButton: View {
             Button(action: updates.install) {
                 Label("Update to \(release.version)", systemImage: "arrow.down.circle.fill")
             }
-            .buttonStyle(SunsetButtonStyle(size: 9.5, compact: true))
+            .buttonStyle(StampButtonStyle(size: 9.5, compact: true))
             .help("Install version \(release.version) and reopen Comet 42")
         case .downloading(let version, let progress):
             HStack(spacing: 6) {
@@ -1006,13 +1004,12 @@ private struct ComposerIconButton: View {
                 .scaledFont(14)
                 .frame(width: 28, height: 26)
                 .background(
-                    theme.cyan.opacity(hovering ? 0.14 : 0), in: RoundedRectangle(cornerRadius: 6)
+                    theme.teal.opacity(hovering ? 0.14 : 0), in: RoundedRectangle(cornerRadius: 6)
                 )
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .foregroundStyle(hovering ? theme.cyan : theme.textSecondary)
-        .neonGlow(theme.cyan, radius: 5, enabled: hovering)
+        .foregroundStyle(hovering ? theme.teal : theme.textSecondary)
         .onHover { hovering = $0 }
         .help(help)
         .accessibilityLabel(label)
@@ -1059,8 +1056,8 @@ private extension View {
     }
 
     /// The sunset style for the one action a result most likely wants, the outline otherwise.
-    @ViewBuilder func retroButton(primary: Bool, secondary: NeonButtonStyle) -> some View {
-        if primary { buttonStyle(SunsetButtonStyle(size: 10.5)) } else { buttonStyle(secondary) }
+    @ViewBuilder func retroButton(primary: Bool, secondary: InkButtonStyle) -> some View {
+        if primary { buttonStyle(StampButtonStyle(size: 10.5)) } else { buttonStyle(secondary) }
     }
 }
 
@@ -1074,7 +1071,7 @@ private struct ResizeGrip: View {
                 var path = Path()
                 path.move(to: CGPoint(x: size.width - offset, y: size.height - 1))
                 path.addLine(to: CGPoint(x: size.width - 1, y: size.height - offset))
-                context.stroke(path, with: .color(theme.magenta.opacity(0.7)), lineWidth: 1.2)
+                context.stroke(path, with: .color(theme.accent.opacity(0.7)), lineWidth: 1.2)
             }
         }
         .frame(width: 13, height: 13)
@@ -1089,23 +1086,17 @@ private struct ModelMenu: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        Menu {
-            ForEach(AIBackend.allCases) { backend in
+        PaperMenu(id: "model") {
+            AIBackend.allCases.flatMap { backend -> [PaperMenuItem] in
                 let status = controller.backends.status(backend)
-                Section(backend.title + " — " + status.summary) {
-                    ForEach(controller.backends.models(for: backend)) { model in
-                        Button {
-                            controller.session.model = ModelChoice(backend: backend, model: model.id)
-                        } label: {
-                            if controller.session.model == ModelChoice(backend: backend, model: model.id) {
-                                Label(model.name, systemImage: "checkmark")
-                            } else {
-                                Text(model.name)
-                            }
-                        }
-                        .disabled(!status.isReady)
-                    }
+                let models = controller.backends.models(for: backend).map { model in
+                    let choice = ModelChoice(backend: backend, model: model.id)
+                    return PaperMenuItem.action(
+                        model.name, checked: controller.session.model == choice, enabled: status.isReady,
+                        id: backend.rawValue + "-" + model.id
+                    ) { controller.session.model = choice }
                 }
+                return [.header(backend.title + " — " + status.summary)] + models
             }
         } label: {
             HStack(spacing: 4) {
@@ -1113,12 +1104,9 @@ private struct ModelMenu: View {
                 Image(systemName: "chevron.down").scaledFont(7, weight: .bold).accessibilityHidden(true)
             }
                 .retroLabel(10)
-                .foregroundStyle(theme.cyan)
+                .foregroundStyle(theme.teal)
                 .contentShape(Rectangle())
         }
-        .menuStyle(.button)
-        .buttonStyle(.plain)
-        .menuIndicator(.visible)
         .fixedSize()
         .help("Model for questions")
         .accessibilityLabel("Model: \(title)")
@@ -1141,7 +1129,7 @@ private struct HistoryList: View {
         VStack(alignment: .leading, spacing: 0) {
             Text("Recent Chats")
                 .retroLabel(11, weight: .bold)
-                .foregroundStyle(theme.magenta)
+                .foregroundStyle(theme.accent)
                 .padding(.horizontal, 14)
                 .padding(.top, 12)
                 .padding(.bottom, 6)

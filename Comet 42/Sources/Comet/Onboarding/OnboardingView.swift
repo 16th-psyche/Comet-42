@@ -64,8 +64,7 @@ struct OnboardingView: View {
             .frame(height: 220)
             .clipped()
             Text("Welcome to Comet 42")
-                .retroLabel(24, weight: .heavy)
-                .foregroundStyle(theme.headline)
+                .retroTitle(36)
                 .accessibilityAddTraits(.isHeader)
                 .padding(.top, 4)
             Text("Ask AI about anything on your screen without leaving the app you're in.")
@@ -102,7 +101,7 @@ struct OnboardingView: View {
                     } label: {
                         Label("Check Again", systemImage: "arrow.clockwise")
                     }
-                    .buttonStyle(NeonButtonStyle())
+                    .buttonStyle(InkButtonStyle())
                 }
             }
         }
@@ -115,11 +114,11 @@ struct OnboardingView: View {
         ) {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 12) {
-                    IconTile(symbol: "accessibility", tone: .cyan, size: 36)
+                    IconTile(symbol: "accessibility", tone: .teal, size: 36)
                     Text("Accessibility").font(.headline)
                     Spacer()
                     if controller.accessibilityTrusted {
-                        StatusBadge(text: "Allowed", color: theme.cyan)
+                        StatusBadge(text: "Allowed", color: theme.teal)
                     } else {
                         StatusBadge(text: "Not allowed yet", color: theme.warning)
                     }
@@ -129,7 +128,7 @@ struct OnboardingView: View {
                         Permissions.ensureAccessibility()
                         Permissions.openAccessibilitySettings()
                     }
-                    .buttonStyle(SunsetButtonStyle())
+                    .buttonStyle(StampButtonStyle())
                     Text("Turn on **Comet 42** in the list. This page updates by itself.")
                         .font(.callout).foregroundStyle(theme.textSecondary)
                 }
@@ -138,7 +137,7 @@ struct OnboardingView: View {
                     Text("The **Capture** button asks for Screen Recording the first time you use it. That one is optional.")
                         .font(.callout).foregroundStyle(theme.textSecondary)
                 } icon: {
-                    Image(systemName: "camera.viewfinder").foregroundStyle(theme.cyan)
+                    Image(systemName: "camera.viewfinder").foregroundStyle(theme.teal)
                 }
             }
         }
@@ -190,8 +189,7 @@ struct OnboardingView: View {
             HStack(spacing: 6) {
                 ForEach(Step.allCases, id: \.rawValue) { item in
                     if item == step {
-                        Capsule().fill(theme.sunset).frame(width: 20, height: 7)
-                            .neonGlow(theme.magenta, radius: 4)
+                        Capsule().fill(theme.accent).frame(width: 20, height: 7)
                     } else {
                         Circle().strokeBorder(theme.textSecondary.opacity(0.7), lineWidth: 1)
                             .frame(width: 7, height: 7)
@@ -203,17 +201,17 @@ struct OnboardingView: View {
             Spacer()
             if step != .welcome {
                 Button("Back") { move(-1) }
-                    .buttonStyle(NeonButtonStyle())
+                    .buttonStyle(InkButtonStyle())
             }
             if step == .shortcut {
                 Button("Done") { onFinish(false) }
-                    .buttonStyle(NeonButtonStyle())
+                    .buttonStyle(InkButtonStyle())
                 Button("Try It Now") { onFinish(true) }
-                    .buttonStyle(SunsetButtonStyle())
+                    .buttonStyle(StampButtonStyle())
                     .keyboardShortcut(.defaultAction)
             } else {
                 Button(nextTitle) { move(1) }
-                    .buttonStyle(SunsetButtonStyle())
+                    .buttonStyle(StampButtonStyle())
                     .keyboardShortcut(.defaultAction)
             }
         }
@@ -246,8 +244,7 @@ private struct Feature: View {
         Label {
             Text(text)
         } icon: {
-            Image(systemName: symbol).foregroundStyle(theme.cyan).frame(width: 22)
-                .neonGlow(theme.cyan, radius: 3)
+            Image(systemName: symbol).foregroundStyle(theme.teal).frame(width: 22)
         }
         .font(.body)
     }
@@ -265,12 +262,11 @@ private struct StepLayout<Content: View>: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Step \(number) of 3")
                     .retroLabel(10.5, weight: .bold)
-                    .foregroundStyle(theme.magenta)
+                    .foregroundStyle(theme.accent)
                 Text(title)
-                    .retroLabel(21, weight: .heavy)
-                    .foregroundStyle(theme.headline)
+                    .retroTitle(30)
                     .accessibilityAddTraits(.isHeader)
-                SunsetRule(height: 1.5).frame(width: 64)
+                StripeRule(height: 5).frame(width: 64)
                 Text(detail)
                     .foregroundStyle(theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)

@@ -3,43 +3,40 @@ import SwiftUI
 
 // Building blocks shared by Settings and onboarding.
 
-/// A neon sign of a tile: a dark (or pale, by day) square with a glowing rim and a lit glyph.
+/// A printed label tile: a square of coloured ink with the glyph knocked out in paper, and a
+/// small hard shadow, like a sticker on a crate.
 struct IconTile: View {
-    enum Tone { case sunset, magenta, cyan }
+    enum Tone { case mustard, rust, teal }
 
     let symbol: String
-    var tone: Tone = .sunset
+    var tone: Tone = .mustard
     var size: CGFloat = 22
     @Environment(\.theme) private var theme
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: size * 0.26, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: size * 0.18, style: .continuous)
         shape
-            .fill(theme.isDark ? AnyShapeStyle(theme.background) : AnyShapeStyle(Color.white.opacity(0.7)))
+            .fill(ink)
             .frame(width: size, height: size)
-            .overlay {
-                shape.strokeBorder(
-                    theme.highContrast ? AnyShapeStyle(theme.text) : AnyShapeStyle(theme.neonEdge),
-                    lineWidth: size >= 30 ? 1.5 : 1)
-            }
             .overlay {
                 Image(systemName: symbol)
                     .font(.system(size: size * 0.5, weight: .semibold))
-                    .foregroundStyle(glyph)
-                    .neonGlow(glowColour, radius: size * 0.12)
+                    .foregroundStyle(theme.paperTop)
             }
+            .overlay {
+                if theme.highContrast { shape.strokeBorder(theme.text, lineWidth: 1) }
+            }
+            .printShadow(offset: size >= 30 ? 2 : 1.5)
             .accessibilityHidden(true)
     }
 
-    private var glyph: AnyShapeStyle {
+    private var ink: Color {
         switch tone {
-        case .sunset: return theme.isDark ? AnyShapeStyle(theme.sunset) : AnyShapeStyle(theme.headline)
-        case .magenta: return AnyShapeStyle(theme.magenta)
-        case .cyan: return AnyShapeStyle(theme.cyan)
+        case .mustard: return theme.isDark ? theme.mustard : theme.mustard.opacity(0.92)
+        case .rust: return theme.accent
+        case .teal: return theme.teal
         }
     }
-
-    private var glowColour: Color { tone == .cyan ? theme.cyan : theme.magenta }
 }
 
 /// A toggle with a second line explaining what it does.
@@ -69,12 +66,12 @@ struct KeyCaps: View {
             ForEach(Array(keys.enumerated()), id: \.offset) { _, key in
                 Text(key)
                     .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(theme.cyan)
+                    .foregroundStyle(theme.teal)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
-                    .background(RoundedRectangle(cornerRadius: 4).fill(theme.terminal))
+                    .background(RoundedRectangle(cornerRadius: 4).fill(theme.well))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 4).strokeBorder(theme.cyan.opacity(theme.highContrast ? 1 : 0.45)))
+                        RoundedRectangle(cornerRadius: 4).strokeBorder(theme.teal.opacity(theme.highContrast ? 1 : 0.45)))
             }
         }
         .accessibilityElement(children: .combine)
@@ -101,7 +98,6 @@ struct StatusBadge: View {
     var body: some View {
         HStack(spacing: 5) {
             Circle().fill(color).frame(width: 7, height: 7)
-                .neonGlow(color, radius: 3)
             Text(text).retroLabel(9.5, weight: .bold).foregroundStyle(color)
         }
         .padding(.horizontal, 8)
@@ -128,7 +124,7 @@ struct HotKeyRecorder: View {
         } label: {
             HStack(spacing: 6) {
                 if recording {
-                    Image(systemName: "record.circle").foregroundStyle(theme.magenta)
+                    Image(systemName: "record.circle").foregroundStyle(theme.accent)
                     Text("Press a shortcut…")
                 } else {
                     Text(chord?.displayString ?? placeholder)
@@ -137,7 +133,7 @@ struct HotKeyRecorder: View {
             }
             .frame(minWidth: 130)
         }
-        .buttonStyle(NeonButtonStyle(size: 12))
+        .buttonStyle(InkButtonStyle(size: 12))
         .help(recording ? "Press the new shortcut, or Esc to cancel" : "Click to record a new shortcut")
         .accessibilityLabel(
             recording ? "Recording shortcut" : chord.map { "Shortcut \($0.displayString)" } ?? placeholder)
@@ -178,7 +174,7 @@ struct ToolCard: View {
             HStack(spacing: 12) {
                 IconTile(
                     symbol: backend == .claude ? "sparkle" : "chevron.left.forwardslash.chevron.right",
-                    tone: backend == .claude ? .sunset : .cyan, size: 34)
+                    tone: backend == .claude ? .mustard : .teal, size: 34)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(backend.title + " CLI").font(.headline)
                     Text(status.version ?? "—").font(.caption).foregroundStyle(theme.textSecondary)
@@ -199,17 +195,17 @@ struct ToolCard: View {
                 HStack {
                     Text(command)
                         .font(.system(size: 12, design: .monospaced))
-                        .foregroundStyle(theme.isDark ? theme.cyan : theme.text)
+                        .foregroundStyle(theme.isDark ? theme.teal : theme.text)
                         .textSelection(.enabled)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 5)
-                        .background(theme.terminal, in: RoundedRectangle(cornerRadius: 6))
+                        .background(theme.well, in: RoundedRectangle(cornerRadius: 6))
                         .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(theme.border) }
                     Button("Copy") {
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(command, forType: .string)
                     }
-                    .buttonStyle(NeonButtonStyle(size: 10, compact: true))
+                    .buttonStyle(InkButtonStyle(size: 10, compact: true))
                     .accessibilityLabel("Copy command: \(command)")
                     Spacer()
                 }
@@ -237,10 +233,10 @@ struct ToolCard: View {
 
     private var color: Color {
         switch status.phase {
-        case .ready: return theme.cyan
+        case .ready: return theme.teal
         case .checking, .idle: return theme.textSecondary
         case .signInRequired: return theme.warning
-        case .notInstalled, .failed: return theme.magenta
+        case .notInstalled, .failed: return theme.accent
         }
     }
 

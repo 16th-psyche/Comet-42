@@ -34,7 +34,7 @@ private struct BlockView: View {
             // The top two levels carry the sunset; smaller headings stay plain so they still read.
             Text(MarkdownBlock.inline(text))
                 .scaledFont(level <= 1 ? 18 : level == 2 ? 16 : 14, weight: level <= 2 ? .bold : .semibold)
-                .foregroundStyle(level <= 2 ? AnyShapeStyle(theme.headline) : AnyShapeStyle(theme.text))
+                .foregroundStyle(level <= 2 ? AnyShapeStyle(theme.title) : AnyShapeStyle(theme.text))
                 .padding(.top, 2)
         case .paragraph(let text):
             Text(MarkdownBlock.inline(text))
@@ -48,7 +48,7 @@ private struct BlockView: View {
         case .quote(let blocks):
             HStack(alignment: .top, spacing: 10) {
                 RoundedRectangle(cornerRadius: 1.5)
-                    .fill(theme.magenta.opacity(0.7))
+                    .fill(theme.accent.opacity(0.7))
                     .frame(width: 3)
                 BlocksView(blocks: blocks)
                     .foregroundStyle(theme.textSecondary)
@@ -56,7 +56,7 @@ private struct BlockView: View {
         case .table(let table):
             TableView(table: table)
         case .rule:
-            SunsetRule(height: 1)
+            StripeRule(height: 4)
         }
     }
 }
@@ -72,10 +72,10 @@ private struct ListView: View {
                 HStack(alignment: .firstTextBaseline, spacing: 7) {
                     if let checked = item.checked {
                         Image(systemName: checked ? "checkmark.square" : "square")
-                            .foregroundStyle(theme.cyan)
+                            .foregroundStyle(theme.teal)
                     } else {
                         Text(marker(index))
-                            .foregroundStyle(theme.magenta)
+                            .foregroundStyle(theme.accent)
                             .monospacedDigit()
                     }
                     BlocksView(blocks: item.blocks)
@@ -96,7 +96,7 @@ private struct CodeBlockView: View {
             HStack {
                 Text(language?.isEmpty == false ? language! : "code")
                     .retroLabel(9.5)
-                    .foregroundStyle(theme.magenta)
+                    .foregroundStyle(theme.accent)
                 Spacer()
                 Button {
                     NSPasteboard.general.clearContents()
@@ -105,7 +105,7 @@ private struct CodeBlockView: View {
                 } label: {
                     Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc")
                         .retroLabel(9.5)
-                        .foregroundStyle(theme.cyan)
+                        .foregroundStyle(theme.teal)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(copied ? "Code copied" : "Copy code")
@@ -115,14 +115,14 @@ private struct CodeBlockView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 Text(text)
                     .scaledFont(12, design: .monospaced)
-                    .foregroundStyle(theme.isDark ? theme.cyan : theme.text)
+                    .foregroundStyle(theme.isDark ? theme.teal : theme.text)
                     .fixedSize(horizontal: true, vertical: true)
                     .padding(.horizontal, 10)
                     .padding(.bottom, 10)
             }
         }
         // A terminal well: dark glass with a faint neon edge.
-        .background(theme.terminal, in: RoundedRectangle(cornerRadius: 8))
+        .background(theme.well, in: RoundedRectangle(cornerRadius: 8))
         .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(theme.border, lineWidth: 1) }
     }
 }
@@ -138,7 +138,7 @@ private struct TableView: View {
                     ForEach(Array(table.header.enumerated()), id: \.offset) { index, cell in
                         Text(MarkdownBlock.inline(cell))
                             .fontWeight(.semibold)
-                            .foregroundStyle(theme.magenta)
+                            .foregroundStyle(theme.accent)
                             .gridColumnAlignment(alignment(index))
                     }
                 }
@@ -187,14 +187,14 @@ struct DiffView: View {
                 result += AttributedString(text)
             case .inserted(let text):
                 var part = AttributedString(text)
-                part.backgroundColor = theme.cyan.opacity(theme.isDark ? 0.24 : 0.16)
+                part.backgroundColor = theme.teal.opacity(theme.isDark ? 0.24 : 0.16)
                 // Underlined too, so an insertion reads without relying on colour.
                 part.underlineStyle = .single
                 result += part
             case .deleted(let text):
                 var part = AttributedString(text)
                 part.strikethroughStyle = .single
-                part.foregroundColor = theme.magenta.opacity(0.9)
+                part.foregroundColor = theme.accent.opacity(0.9)
                 result += part
             }
         }

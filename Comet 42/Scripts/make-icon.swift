@@ -1,17 +1,19 @@
 // Renders the Comet app icon to a 1024px PNG. Usage: swift Scripts/make-icon.swift out.png
 //
-// A synthwave night: a striped sun on a neon grid, with the comet crossing in front of it. The
-// comet is the same shape as the in-app mark (Sources/Comet/UI/CometGlyph.swift): a round head
-// flying to the upper right, one bold tapered tail and two streaks. Keeping them identical
-// means the Dock icon, the menu-bar icon and the panel header all read as one brand, and the
-// bold, dark-haloed shapes survive at 16 and 32 px, where the scene behind them blurs away.
+// A 1970s print poster: a banded sun setting on the three-colour stripe, over halftone, on
+// grained charcoal paper, with the comet crossing in front in cream, its teal plate a little out
+// of register. The comet is the same shape as the in-app mark (Sources/Comet/UI/CometGlyph.swift):
+// a round head flying to the upper right, one bold tapered tail and two streaks. Keeping them
+// identical means the Dock icon, the menu-bar icon and the panel header all read as one brand,
+// and the bold, outlined shapes survive at 16 and 32 px, where the poster behind them blurs away.
 import AppKit
 import CoreGraphics
+import CoreImage
 import SwiftUI
 
 let size: CGFloat = 1024
 let output = CommandLine.arguments.dropFirst().first ?? "AppIcon.png"
-let space = CGColorSpace(name: CGColorSpace.displayP3)!
+let space = CGColorSpace(name: CGColorSpace.sRGB)!
 let context = CGContext(
     data: nil, width: Int(size), height: Int(size), bitsPerComponent: 8, bytesPerRow: 0,
     space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
@@ -25,11 +27,14 @@ func color(_ hex: UInt32, _ alpha: CGFloat = 1) -> CGColor {
         ])!
 }
 
-func gradient(_ stops: [(UInt32, CGFloat, CGFloat)]) -> CGGradient {
-    CGGradient(
-        colorsSpace: space, colors: stops.map { color($0.0, $0.1) } as CFArray,
-        locations: stops.map(\.2))!
-}
+// The inks: the app's Dark-mode paper and stripe colours.
+let paper: UInt32 = 0x1E1B17
+let mustard: UInt32 = 0xD9AE4A
+let orange: UInt32 = 0xE0893F
+let rust: UInt32 = 0xE4744A
+let deepRust: UInt32 = 0xB84A24
+let cream: UInt32 = 0xF2E6CC
+let teal: UInt32 = 0x6AA9A1
 
 /// The macOS icon grid: an 824pt tile centred on a 1024 canvas, with continuous (squircle)
 /// corners like Apple's own icons, so macOS 26 shows it as is rather than on a grey tile.
@@ -43,7 +48,7 @@ let tilePath = squircle(tile, radius: 185)
 context.saveGState()
 context.setShadow(offset: CGSize(width: 0, height: -10), blur: 24, color: color(0x000000, 0.35))
 context.addPath(tilePath)
-context.setFillColor(color(0x0C0428))
+context.setFillColor(color(paper))
 context.fillPath()
 context.restoreGState()
 
@@ -51,87 +56,73 @@ context.saveGState()
 context.addPath(tilePath)
 context.clip()
 
-// The scene's horizon, a little below the middle, so the sky gets room for the comet.
-let horizon: CGFloat = 372
-
-// Night sky: deep indigo at the top, warming through violet to a magenta glow at the horizon.
+// Charcoal paper, a touch lighter toward the top, as if lit from above.
 context.drawLinearGradient(
-    gradient([(0x0C0428, 1, 0), (0x24094F, 1, 0.45), (0x6A1470, 1, 0.8), (0xD62C8C, 1, 1)]),
-    start: CGPoint(x: 512, y: tile.maxY), end: CGPoint(x: 512, y: horizon), options: [])
+    CGGradient(colorsSpace: space, colors: [color(0x2A2620), color(paper)] as CFArray, locations: [0, 1])!,
+    start: CGPoint(x: 512, y: tile.maxY), end: CGPoint(x: 512, y: tile.minY), options: [])
 
-// Stars: few and fixed, kept away from the comet so they never read as noise.
-let stars: [(CGFloat, CGFloat, CGFloat, CGFloat)] = [
-    (215, 840, 5, 0.9), (330, 880, 3, 0.6), (180, 700, 3, 0.55), (420, 800, 2.5, 0.45),
-    (860, 860, 3, 0.55), (895, 560, 2.5, 0.45), (300, 560, 2.5, 0.4)
-]
-for (x, y, r, a) in stars {
-    context.setFillColor(color(0xFFFFFF, a))
-    context.fillEllipse(in: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2))
-}
+// The horizon, a little below the middle, so the sky gets room for the comet.
+let horizon: CGFloat = 400
 
-// The sun: a big disc sitting on the horizon, yellow to magenta, sliced by bands that widen
-// toward the ground, the oldest synthwave sign there is.
-let sunCentre = CGPoint(x: 470, y: horizon + 10)
-let sunRadius: CGFloat = 235
-context.drawRadialGradient(
-    gradient([(0xFF3EA5, 0.55, 0), (0xFF3EA5, 0.18, 0.55), (0xFF3EA5, 0, 1)]),
-    startCenter: sunCentre, startRadius: sunRadius * 0.6, endCenter: sunCentre, endRadius: sunRadius * 1.7,
-    options: [])
+// The sun: flat bands of mustard, orange and rust, sliced by stripes that widen toward the
+// horizon. A print has only the colours it was inked with, so no gradients.
+let sunCentre = CGPoint(x: 440, y: horizon)
+let sunRadius: CGFloat = 300
 context.saveGState()
 context.addEllipse(in: CGRect(
     x: sunCentre.x - sunRadius, y: sunCentre.y - sunRadius, width: sunRadius * 2, height: sunRadius * 2))
 context.clip()
-let bands = CGMutablePath()
-bands.addRect(tile.insetBy(dx: -50, dy: -50))
-var bandY = sunCentre.y + sunRadius * 0.42
-var bandHeight: CGFloat = 9
-while bandY > horizon {
-    bands.addRect(CGRect(x: tile.minX - 10, y: bandY - bandHeight, width: tile.width + 20, height: bandHeight))
-    bandY -= bandHeight + 30
-    bandHeight *= 1.32
+let slices = CGMutablePath()
+slices.addRect(tile.insetBy(dx: -50, dy: -50))
+var sliceY = horizon + sunRadius * 0.52
+var sliceHeight: CGFloat = 12
+while sliceY > horizon {
+    slices.addRect(CGRect(x: tile.minX - 10, y: sliceY - sliceHeight, width: tile.width + 20, height: sliceHeight))
+    sliceY -= sliceHeight + 34
+    sliceHeight *= 1.3
 }
-context.addPath(bands)
+context.addPath(slices)
 context.clip(using: .evenOdd)
 context.clip(to: CGRect(x: tile.minX, y: horizon, width: tile.width, height: tile.maxY - horizon))
-context.drawLinearGradient(
-    gradient([(0xFFE45C, 1, 0), (0xFFB13D, 1, 0.45), (0xFF5A8A, 1, 0.8), (0xFF3EA5, 1, 1)]),
-    start: CGPoint(x: 512, y: sunCentre.y + sunRadius), end: CGPoint(x: 512, y: horizon), options: [])
+let sunTop = horizon + sunRadius
+for (ink, from, to) in [(mustard, sunTop, horizon + sunRadius * 0.55), (orange, horizon + sunRadius * 0.55, horizon + sunRadius * 0.3), (rust, horizon + sunRadius * 0.3, horizon)] {
+    context.setFillColor(color(ink))
+    context.fill(CGRect(x: tile.minX, y: to, width: tile.width, height: from - to + 1))
+}
 context.restoreGState()
 
-// The floor: a dark plain with a neon grid running to a vanishing point on the horizon.
-let floorRect = CGRect(x: tile.minX, y: tile.minY, width: tile.width, height: horizon - tile.minY)
-context.saveGState()
-context.clip(to: floorRect)
-context.drawLinearGradient(
-    gradient([(0x2A0A4A, 1, 0), (0x0E0429, 1, 1)]),
-    start: CGPoint(x: 512, y: horizon), end: CGPoint(x: 512, y: tile.minY), options: [])
-context.setShadow(offset: .zero, blur: 14, color: color(0xFF3EA5, 0.9))
-context.setStrokeColor(color(0xFF4FB0, 0.9))
-context.setLineWidth(5)
-for index in -7...7 {
-    let x = CGFloat(index)
-    context.move(to: CGPoint(x: 512 + x * 46, y: horizon))
-    context.addLine(to: CGPoint(x: 512 + x * 250, y: tile.minY - 40))
+// The 70s stripe across the horizon: three bands with paper between them.
+let band: CGFloat = 30
+let gap: CGFloat = 9
+for (index, ink) in [mustard, orange, rust].enumerated() {
+    let top = horizon - CGFloat(index) * (band + gap)
+    context.setFillColor(color(ink))
+    context.fill(CGRect(x: tile.minX, y: top - band, width: tile.width, height: band))
 }
-for step in 1...6 {
-    let t = CGFloat(step) / 6
-    let y = horizon - (horizon - tile.minY + 30) * t * t
-    context.move(to: CGPoint(x: tile.minX, y: y))
-    context.addLine(to: CGPoint(x: tile.maxX, y: y))
-}
-context.strokePath()
-context.restoreGState()
 
-// The horizon line itself, hot pink with a glow.
-context.saveGState()
-context.setShadow(offset: .zero, blur: 22, color: color(0xFF3EA5, 1))
-context.setFillColor(color(0xFFB3DD))
-context.fill(CGRect(x: tile.minX, y: horizon - 3, width: tile.width, height: 6))
-context.restoreGState()
+// Halftone below the stripe: rust dots shrinking toward the bottom edge.
+let dotsTop = horizon - 3 * (band + gap) - 6
+let spacing: CGFloat = 26
+var row = 0
+var dotY = dotsTop - spacing / 2
+while dotY > tile.minY {
+    let t = (dotsTop - dotY) / (dotsTop - tile.minY)
+    let radius = spacing * 0.42 * (1 - t)
+    if radius > 1.5 {
+        var dotX = tile.minX + (row.isMultiple(of: 2) ? 0 : spacing / 2)
+        context.setFillColor(color(deepRust, 0.85))
+        while dotX < tile.maxX + spacing {
+            context.fillEllipse(in: CGRect(x: dotX - radius, y: dotY - radius, width: radius * 2, height: radius * 2))
+            dotX += spacing
+        }
+    }
+    dotY -= spacing
+    row += 1
+}
 
 // The comet, in the glyph's unit coordinates (y down), crossing the sky in front of the sun.
 // Its tail ends on the horizon; its head flies clear of the sun, against the dark sky.
-let art = CGRect(x: tile.minX + 190, y: tile.minY + 250, width: 540, height: 540)
+let art = CGRect(x: tile.minX + 200, y: tile.minY + 250, width: 540, height: 540)
 func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
     CGPoint(x: art.minX + x * art.width, y: art.maxY - y * art.height)
 }
@@ -174,73 +165,90 @@ func needle(from start: CGPoint, to end: CGPoint, width: CGFloat) -> CGPath {
     return path
 }
 
-func fill(_ path: CGPath, from start: CGPoint, to end: CGPoint, _ stops: [(UInt32, CGFloat, CGFloat)]) {
-    context.saveGState()
-    context.addPath(path)
-    context.clip()
-    context.drawLinearGradient(gradient(stops), start: start, end: end, options: [.drawsBeforeStartLocation])
-    context.restoreGState()
-}
-
-// A dark halo first, so the comet separates from the bright sun behind it at small sizes.
-let tailPath = wedge(from: head, width: radius, to: tip)
-context.saveGState()
-context.setShadow(offset: .zero, blur: 36, color: color(0x0C0428, 0.95))
-context.addPath(tailPath)
-context.addEllipse(in: CGRect(x: head.x - radius, y: head.y - radius, width: radius * 2, height: radius * 2))
-context.setFillColor(color(0x0C0428, 0.9))
-context.fillPath()
-context.restoreGState()
-
-// Tail: as wide as the head where it leaves it, white at the head, through neon cyan to violet.
-fill(
-    tailPath, from: head, to: tip,
-    [(0xFFFFFF, 1, 0), (0x9FFBFF, 1, 0.25), (0x2DE2E6, 1, 0.6), (0x8B5CF6, 0.9, 1)])
-
-// The two streaks, as in the glyph, a little fainter than the tail.
-let gap = radius * 1.45
+// The whole comet as one path: head, tail and the two streaks.
+// A true union, so where the tail meets the head no winding leaves a hole.
+var comet: CGPath = CGPath(
+    ellipseIn: CGRect(x: head.x - radius, y: head.y - radius, width: radius * 2, height: radius * 2),
+    transform: nil)
+comet = comet.union(wedge(from: head, width: radius, to: tip))
+let streakGap = radius * 1.45
 for (sign, reach) in [(CGFloat(1), 0.62), (-1, 0.5)] {
-    let start = offset(head, across: sign * gap, along: radius * 0.1)
-    let end = offset(head, across: sign * gap, along: length * reach)
-    context.saveGState()
-    context.setShadow(offset: .zero, blur: 18, color: color(0x2DE2E6, 0.8))
-    fill(
-        needle(from: start, to: end, width: side * 0.045), from: start, to: end,
-        [(0xE6FFFF, 1, 0), (0x2DE2E6, 0.85, 0.6), (0x8B5CF6, 0.3, 1)])
-    context.restoreGState()
+    let start = offset(head, across: sign * streakGap, along: radius * 0.1)
+    let end = offset(head, across: sign * streakGap, along: length * reach)
+    comet = comet.union(needle(from: start, to: end, width: side * 0.045))
 }
 
-// The head: a crisp disc with a cyan halo, shaded so it reads as a sphere, not a hole.
-context.saveGState()
-context.setShadow(offset: .zero, blur: 60, color: color(0x2DE2E6, 1))
-context.setFillColor(color(0xFFFFFF))
+/// Draws the comet path translated by (x, y).
+func drawComet(dx x: CGFloat, dy y: CGFloat, fill: CGColor? = nil, stroke: CGColor? = nil, lineWidth: CGFloat = 0) {
+    var move = CGAffineTransform(translationX: x, y: y)
+    guard let moved = comet.copy(using: &move) else { return }
+    if let stroke {
+        context.addPath(moved)
+        context.setStrokeColor(stroke)
+        context.setLineWidth(lineWidth)
+        context.setLineJoin(.round)
+        context.strokePath()
+    }
+    if let fill {
+        context.addPath(moved)
+        context.setFillColor(fill)
+        context.fillPath(using: .winding)
+    }
+}
+
+// A paper-coloured knockout around the comet, so it separates from the sun at small sizes,
+// then the teal plate out of register, then the cream plate on top.
+drawComet(dx: 0, dy: 0, stroke: color(paper), lineWidth: 22)
+drawComet(dx: 0, dy: 0, fill: color(paper))
+drawComet(dx: 12, dy: -12, fill: color(teal))
+drawComet(dx: 0, dy: 0, fill: color(cream))
+
+// The head is a small sun of its own: a mustard disc, outlined in paper so it stands apart from
+// the tail, with stripes across its lower half, as in the in-app mark.
 let headRect = CGRect(x: head.x - radius, y: head.y - radius, width: radius * 2, height: radius * 2)
+context.setStrokeColor(color(paper))
+context.setLineWidth(16)
+context.strokeEllipse(in: headRect)
+context.setFillColor(color(mustard))
 context.fillEllipse(in: headRect)
-context.restoreGState()
 context.saveGState()
 context.addEllipse(in: headRect)
 context.clip()
-let highlight = CGPoint(x: head.x + radius * 0.3, y: head.y + radius * 0.35)
-context.drawRadialGradient(
-    gradient([(0xFFFFFF, 1, 0), (0xEFFFFF, 1, 0.55), (0xA8F4FF, 1, 1)]),
-    startCenter: highlight, startRadius: 0, endCenter: head, endRadius: radius, options: [])
+var stripeY = head.y - radius * 0.05
+var stripeHeight: CGFloat = 10
+while stripeY > head.y - radius {
+    context.setFillColor(color(paper))
+    context.fill(CGRect(x: headRect.minX, y: stripeY - stripeHeight, width: headRect.width, height: stripeHeight))
+    stripeY -= stripeHeight + 22
+    stripeHeight *= 1.35
+}
 context.restoreGState()
 
-// Glassy top sheen.
-context.drawLinearGradient(
-    gradient([(0xFFFFFF, 0.14, 0), (0xFFFFFF, 0, 1)]),
-    start: CGPoint(x: 512, y: tile.maxY), end: CGPoint(x: 512, y: tile.midY + 60), options: [])
+// Paper grain over everything: fine speckle from Core Image noise, kept quiet.
+let extent = CGRect(x: 0, y: 0, width: size, height: size)
+if let noise = CIFilter(name: "CIRandomGenerator")?.outputImage?.cropped(to: extent) {
+    let grey = noise.applyingFilter(
+        "CIColorMatrix",
+        parameters: [
+            "inputRVector": CIVector(x: 1, y: 0, z: 0, w: 0), "inputGVector": CIVector(x: 1, y: 0, z: 0, w: 0),
+            "inputBVector": CIVector(x: 1, y: 0, z: 0, w: 0), "inputAVector": CIVector(x: 0, y: 0, z: 0, w: 1)
+        ])
+    if let image = CIContext().createCGImage(grey, from: extent) {
+        context.saveGState()
+        context.setBlendMode(.overlay)
+        context.setAlpha(0.16)
+        context.draw(image, in: extent)
+        context.restoreGState()
+    }
+}
 context.restoreGState()
 
-// Rim: brighter along the top edge, fading toward the bottom, like light catching glass.
+// Rim: a thin cream edge, like the border of a printed card.
 context.saveGState()
 context.addPath(squircle(tile.insetBy(dx: 2, dy: 2), radius: 183))
 context.setLineWidth(4)
-context.replacePathWithStrokedPath()
-context.clip()
-context.drawLinearGradient(
-    gradient([(0xFFFFFF, 0.38, 0), (0xFFFFFF, 0.1, 0.5), (0xFFFFFF, 0.06, 1)]),
-    start: CGPoint(x: 512, y: tile.maxY), end: CGPoint(x: 512, y: tile.minY), options: [])
+context.setStrokeColor(color(cream, 0.14))
+context.strokePath()
 context.restoreGState()
 
 let image = context.makeImage()!

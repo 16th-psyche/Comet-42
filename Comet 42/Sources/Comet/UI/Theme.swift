@@ -1,91 +1,76 @@
 import AppKit
 import SwiftUI
 
-/// Comet 42's synthwave look: neon on a night sky in Dark mode ("Midnight"), the same accents on
-/// a pale sunrise in Light mode ("Sunrise"). Every surface takes its colours from here, never
-/// from raw colour literals, so both palettes and Increase Contrast stay consistent.
+/// Comet 42's vintage-print look: muted inks on grained paper, like a 1970s risograph poster.
+/// Charcoal paper in Dark mode, cream paper in Light mode. Every surface takes its colours from
+/// here, never from raw colour literals, so both papers and Increase Contrast stay consistent.
 ///
-/// Every text colour clears WCAG AA (4.5:1) against both background stops and `surface`.
+/// Every text colour clears WCAG AA (4.5:1) against both paper stops and `surface`.
 struct Theme {
     let isDark: Bool
     let highContrast: Bool
 
-    // MARK: Palette
+    // MARK: Paper
 
-    var backgroundTop: Color { isDark ? Color(hex: 0x1A0B3D) : Color(hex: 0xFFF6EE) }
-    var backgroundBottom: Color { isDark ? Color(hex: 0x0B0620) : Color(hex: 0xF3E8FF) }
-    /// A solid stand-in for the gradient, for window backgrounds AppKit draws.
-    var base: Color { isDark ? Color(hex: 0x130830) : Color(hex: 0xF9EFF7) }
+    var paperTop: Color { isDark ? Color(hex: 0x1B1916) : Color(hex: 0xF2EAD8) }
+    var paperBottom: Color { isDark ? Color(hex: 0x221F1A) : Color(hex: 0xEAE0CA) }
+    /// A solid stand-in for the paper, for window backgrounds AppKit draws.
+    var base: Color { isDark ? Color(hex: 0x1E1C18) : Color(hex: 0xEEE5D1) }
 
-    var text: Color { isDark ? Color(hex: 0xF4ECFF) : Color(hex: 0x2A1446) }
+    // MARK: Ink
+
+    var text: Color { isDark ? Color(hex: 0xECE2CC) : Color(hex: 0x2A241C) }
     var textSecondary: Color {
         if highContrast { return text.opacity(0.85) }
-        return isDark ? Color(hex: 0xB8A6D9) : Color(hex: 0x5E4880)
+        return isDark ? Color(hex: 0xA89E8A) : Color(hex: 0x625846)
     }
 
-    var magenta: Color { isDark ? Color(hex: 0xFF3EA5) : Color(hex: 0xAD1159) }
-    var cyan: Color { isDark ? Color(hex: 0x2DE2E6) : Color(hex: 0x006570) }
-    /// Warnings and notices: the orange of the sunset.
-    var warning: Color { isDark ? Color(hex: 0xFF9E3D) : Color(hex: 0x9A4306) }
-    var violet: Color { isDark ? Color(hex: 0x8B5CF6) : Color(hex: 0x6D3FD6) }
+    /// The main accent: a faded rust, the colour of the one action a screen most wants.
+    var accent: Color { isDark ? Color(hex: 0xE4744A) : Color(hex: 0xA3421E) }
+    /// The second ink: a weathered teal, for context, attachments and the model.
+    var teal: Color { isDark ? Color(hex: 0x6AA9A1) : Color(hex: 0x285F5B) }
+    /// Highlights and warnings: mustard.
+    var mustard: Color { isDark ? Color(hex: 0xD9AE4A) : Color(hex: 0x7A5610) }
+    var warning: Color { mustard }
 
-    /// Chips, cards and wells.
-    var surface: Color {
-        if isDark { return Color(hex: 0xFFFFFF).opacity(highContrast ? 0.16 : 0.07) }
-        return Color(hex: 0x6D3FD6).opacity(highContrast ? 0.18 : 0.09)
-    }
-    var surfaceHover: Color { magenta.opacity(highContrast ? 0.3 : 0.16) }
-    /// The footer's floor, a shade deeper than the panel.
-    var floor: Color { isDark ? Color.black.opacity(0.28) : Color(hex: 0x6D3FD6).opacity(0.06) }
+    /// Titles: rust, printed with a slight teal misregistration (see `printShadow`).
+    var title: Color { accent }
+
+    // MARK: Surfaces
+
+    /// Chips, cards and wells: a slightly different sheet laid on the paper.
+    var surface: Color { text.opacity(highContrast ? 0.14 : 0.06) }
+    var surfaceHover: Color { accent.opacity(highContrast ? 0.28 : 0.14) }
+    /// The footer's band, a shade deeper than the panel.
+    var floor: Color { isDark ? Color.black.opacity(0.22) : Color(hex: 0x2A241C).opacity(0.05) }
     /// Dividers and outlines.
-    var border: Color {
-        if highContrast { return text.opacity(0.6) }
-        return isDark ? Color(hex: 0xB8A6D9).opacity(0.22) : Color(hex: 0x5E4880).opacity(0.22)
-    }
-    var chipBorder: Color { highContrast ? text.opacity(0.7) : magenta.opacity(isDark ? 0.45 : 0.35) }
-    var grid: Color { magenta.opacity(isDark ? 0.22 : 0.16) }
-    /// A dark "terminal" well for code and commands.
-    var terminal: Color { isDark ? Color.black.opacity(0.42) : Color(hex: 0x2A1446).opacity(0.07) }
+    var border: Color { text.opacity(highContrast ? 0.6 : 0.16) }
+    var chipBorder: Color { text.opacity(highContrast ? 0.7 : 0.3) }
+    /// The panel's and pop-ups' outer edge.
+    var edge: Color { text.opacity(highContrast ? 0.8 : 0.22) }
+    /// An inset well for code and commands, like a typeset block.
+    var well: Color { isDark ? Color.black.opacity(0.28) : Color(hex: 0x2A241C).opacity(0.07) }
+    /// The ink of hard offset shadows under stamps and tags.
+    var shadowInk: Color { isDark ? Color.black.opacity(0.7) : Color(hex: 0x2A241C).opacity(0.85) }
 
-    /// Text drawn on top of the sunset gradient.
-    var onSunset: Color { Color(hex: 0x1A0B3D) }
+    /// Text drawn on the rust stamp.
+    var onAccent: Color { isDark ? Color(hex: 0x1B1916) : Color(hex: 0xF6EEDD) }
 
-    var glowsEnabled: Bool { !highContrast }
-    var showsGrid: Bool { !highContrast }
+    /// Grain, halftone and misregistration; all off for Increase Contrast.
+    var printEffects: Bool { !highContrast }
 
-    // MARK: Gradients
+    // MARK: Fills
 
-    /// Yellow through orange to magenta: buttons and fills that carry dark text.
-    var sunset: LinearGradient {
-        LinearGradient(
-            colors: [Color(hex: 0xFFD23F), Color(hex: 0xFF9E3D), Color(hex: 0xFF3EA5)],
-            startPoint: .leading, endPoint: .trailing)
-    }
-
-    /// The full horizon, into violet: rules, rings and decoration only, never under text.
-    var horizon: LinearGradient {
-        LinearGradient(
-            colors: [Color(hex: 0xFFD23F), Color(hex: 0xFF9E3D), Color(hex: 0xFF3EA5), Color(hex: 0x8B5CF6)],
-            startPoint: .leading, endPoint: .trailing)
-    }
-
-    /// Headings and titles drawn in the gradient; deepened in Sunrise so they read on pale.
-    var headline: LinearGradient {
+    /// The three bands of the 70s stripe, top to bottom. These are printing inks for decoration
+    /// (rules, the sun, the comet), brighter than the text inks, and never carry text.
+    var stripeColours: [Color] {
         isDark
-            ? LinearGradient(
-                colors: [Color(hex: 0xFFD23F), Color(hex: 0xFF7AB8)], startPoint: .leading, endPoint: .trailing)
-            : LinearGradient(
-                colors: [Color(hex: 0xB4380C), Color(hex: 0xAD1159), Color(hex: 0x6D3FD6)],
-                startPoint: .leading, endPoint: .trailing)
+            ? [Color(hex: 0xD9AE4A), Color(hex: 0xE0893F), Color(hex: 0xE4744A)]
+            : [Color(hex: 0xD6A23A), Color(hex: 0xD2702C), Color(hex: 0xB84A24)]
     }
 
     var background: LinearGradient {
-        LinearGradient(colors: [backgroundTop, backgroundBottom], startPoint: .top, endPoint: .bottom)
-    }
-
-    /// The panel's edge: magenta into cyan.
-    var neonEdge: LinearGradient {
-        LinearGradient(colors: [magenta, violet, cyan], startPoint: .topLeading, endPoint: .bottomTrailing)
+        LinearGradient(colors: [paperTop, paperBottom], startPoint: .top, endPoint: .bottom)
     }
 
     static func resolve(scheme: ColorScheme, contrast: ColorSchemeContrast, forceHighContrast: Bool = false)
@@ -100,7 +85,7 @@ extension Theme {
     /// bar), following the window's own appearance.
     static let windowBackground = NSColor(name: "CometWindowBackground") { appearance in
         let dark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        let hex: UInt32 = dark ? 0x130830 : 0xF9EFF7
+        let hex: UInt32 = dark ? 0x1E1C18 : 0xEEE5D1
         return NSColor(
             srgbRed: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255,
             blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
@@ -141,7 +126,7 @@ private struct Themed: ViewModifier {
             scheme: scheme, contrast: contrast, forceHighContrast: ThemeOverride.forceHighContrast)
         content
             .environment(\.theme, theme)
-            .tint(theme.magenta)
+            .tint(theme.accent)
     }
 }
 

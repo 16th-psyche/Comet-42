@@ -82,7 +82,7 @@ private struct HUDView: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        let accent = state.tone == .danger ? theme.warning : theme.cyan
+        let accent = state.tone == .danger ? theme.warning : theme.teal
         HStack(spacing: 10) {
             if state.isProgress {
                 ProgressView().controlSize(.small)
@@ -92,7 +92,6 @@ private struct HUDView: View {
                         ? "exclamationmark.triangle.fill" : "checkmark.circle.fill"
                 )
                 .foregroundStyle(accent)
-                .neonGlow(accent, radius: 4)
             }
             Text(state.message)
                 .font(.system(size: 13, weight: .medium))
@@ -102,19 +101,24 @@ private struct HUDView: View {
                 .fixedSize(horizontal: false, vertical: true)
             if state.isProgress, let onCancel = state.onCancel {
                 Button("Cancel", action: onCancel)
-                    .buttonStyle(NeonButtonStyle(size: 10, compact: true))
+                    .buttonStyle(InkButtonStyle(size: 10, compact: true))
             }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 11)
-        // A pill of night sky with a neon rim, the panel's look in miniature.
-        .background(theme.background, in: Capsule())
-        .overlay {
-            Capsule().strokeBorder(
-                theme.highContrast ? AnyShapeStyle(theme.magenta) : AnyShapeStyle(theme.neonEdge),
-                lineWidth: theme.highContrast ? 1.5 : 1)
+        // A paper slip with a hard shadow, the panel's look in miniature.
+        .background {
+            ZStack {
+                theme.background
+                PaperGrain()
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
         }
-        .neonGlow(theme.magenta, radius: 8)
+        .overlay {
+            RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(
+                theme.highContrast ? theme.accent : theme.edge, lineWidth: theme.highContrast ? 1.5 : 1)
+        }
+        .printShadow(offset: 3)
         .padding(10)
     }
 }
