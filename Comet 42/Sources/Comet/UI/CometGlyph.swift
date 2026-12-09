@@ -91,8 +91,8 @@ nonisolated struct CometGlyph: Shape {
     }
 }
 
-/// The panel's comet, printed in the three stripe inks (mustard head, orange, rust tail) with a
-/// teal plate slightly out of register; sized with the panel's text scale.
+/// The panel's comet, printed in the three stripe inks (mustard head, orange, rust tail); sized
+/// with the panel's text scale.
 struct CometMark: View {
     let size: CGFloat
     @Environment(\.uiScale) private var scale
@@ -108,7 +108,6 @@ struct CometMark: View {
         }
         CometGlyph(striped: size * scale >= 14)
             .fill(LinearGradient(stops: stops, startPoint: .topTrailing, endPoint: .bottomLeading))
-            .printShadow(theme.teal.opacity(0.8), offset: max(1, (size * scale) / 16))
             .frame(width: (size * scale).rounded(), height: (size * scale).rounded())
             .accessibilityHidden(true)
     }

@@ -206,17 +206,17 @@ private struct RetroLabel: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .scaledFont(named: Self.face(for: weight), size * 1.12)
+            .scaledFont(named: Self.face(for: weight), size)
             .textCase(.uppercase)
-            .tracking(size * 0.07)
+            .tracking(size * 0.04)
     }
 
-    /// The condensed cut: typewriter character in the width of the old monospaced labels, so
-    /// button rows keep their words instead of falling back to icons.
+    /// The regular-width cut, Semibold at most: at label sizes the condensed and bold cuts clog
+    /// their counters and stop reading as letters.
     static func face(for weight: Font.Weight) -> String {
         switch weight {
-        case .bold, .heavy, .black, .semibold: return "AmericanTypewriter-CondensedBold"
-        default: return "AmericanTypewriter-Condensed"
+        case .bold, .heavy, .black, .semibold: return "AmericanTypewriter-Semibold"
+        default: return "AmericanTypewriter"
         }
     }
 }
@@ -229,9 +229,8 @@ private struct RetroTitle: ViewModifier {
         content
             .scaledFont(named: "Futura-CondensedExtraBold", size)
             .textCase(.uppercase)
-            .tracking(size * 0.03)
+            .tracking(size * 0.05)
             .foregroundStyle(theme.title)
-            .printShadow(theme.teal.opacity(0.75), offset: max(1, size / 14))
     }
 }
 
@@ -242,7 +241,7 @@ extension View {
         modifier(RetroLabel(size: size, weight: weight))
     }
 
-    /// Titles and the wordmark: condensed poster capitals in rust, slightly misregistered.
+    /// Titles and the wordmark: condensed poster capitals in solid rust.
     func retroTitle(_ size: CGFloat) -> some View {
         modifier(RetroTitle(size: size))
     }

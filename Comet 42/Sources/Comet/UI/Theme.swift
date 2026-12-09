@@ -33,7 +33,7 @@ struct Theme {
     var mustard: Color { isDark ? Color(hex: 0xD9AE4A) : Color(hex: 0x7A5610) }
     var warning: Color { mustard }
 
-    /// Titles: rust, printed with a slight teal misregistration (see `printShadow`).
+    /// Titles: solid rust.
     var title: Color { accent }
 
     // MARK: Surfaces
@@ -56,7 +56,7 @@ struct Theme {
     /// Text drawn on the rust stamp.
     var onAccent: Color { isDark ? Color(hex: 0x1B1916) : Color(hex: 0xF6EEDD) }
 
-    /// Grain, halftone and misregistration; all off for Increase Contrast.
+    /// Grain, halftone and hard offset shadows; all off for Increase Contrast.
     var printEffects: Bool { !highContrast }
 
     // MARK: Fills
