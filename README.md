@@ -34,6 +34,11 @@ screenshot-to-text · Claude and Codex (ChatGPT) in your menu bar</sub>
 
 </div>
 
+> [!NOTE]
+> **New in 1.3: updates install themselves.** When a new version is out, one click downloads it,
+> checks it's signed by the same developer as your copy, and reopens the app.
+> 1.2 brought a new icon and a tidier panel. See the [release notes](https://github.com/16th-psyche/Comet-42/releases).
+
 ---
 
 ## The problem it solves
@@ -247,6 +252,9 @@ your selection and paste results back.
 3. Type a question and press <kbd>↩</kbd>, or pick a preset.
 4. **Replace**, **Copy**, or ask a follow-up.
 
+The paste and capture buttons sit at the end of the question box. Anything you attach shows up as
+a chip above it, and you can remove it with its ✕.
+
 ### Keyboard shortcuts
 
 | Shortcut | Action |
@@ -260,11 +268,12 @@ your selection and paste results back.
 | <kbd>⌘</kbd> <kbd>↩</kbd> | Replace the original selection with the answer |
 | <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>↩</kbd> | Insert the answer after the selection |
 | <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>C</kbd> | Copy the last answer |
+| <kbd>⌘</kbd> <kbd>.</kbd> | Stop the answer |
 | <kbd>⌘</kbd> <kbd>N</kbd> | New chat |
 | <kbd>⌘</kbd> <kbd>Y</kbd> | Chat history (when turned on) |
 | <kbd>⌘</kbd> <kbd>+</kbd> / <kbd>⌘</kbd> <kbd>−</kbd> / <kbd>⌘</kbd> <kbd>0</kbd> | Larger, smaller or actual text size |
 | <kbd>⌘</kbd> <kbd>⌥</kbd> <kbd>0</kbd> | Reset the panel's size and position |
-| <kbd>Esc</kbd> | Close the panel |
+| <kbd>Esc</kbd> or <kbd>⌘</kbd> <kbd>W</kbd> | Close the panel |
 
 Drag the panel's title bar to move it and any edge to resize it. Comet 42 remembers both.
 
@@ -337,6 +346,24 @@ can choose its model and whether it previews the result or replaces your selecti
 </details>
 
 <details>
+<summary><b>How do I update?</b></summary>
+
+From 1.3 on, choose **Install Update** in the menu-bar menu, click **Update** in the panel's
+footer, or go to **Settings → About**. Comet 42 checks GitHub once a day and downloads nothing
+until you click. Version 1.2 and earlier have to be updated by hand once: download the latest
+DMG and drag it into **Applications**.
+</details>
+
+<details>
+<summary><b>Is the in-app update safe?</b></summary>
+
+Before replacing anything, Comet 42 checks that the download matches the checksum published with
+the release, that it's signed with the same certificate as the copy you're running, and that
+it's the version it offered. If any check fails, nothing is installed and it links you to the
+release page instead.
+</details>
+
+<details>
 <summary><b>Is it free?</b></summary>
 
 Comet 42 is free and open source under the AGPL-3.0. Your AI usage is covered by your existing
@@ -369,6 +396,9 @@ swift build                       # compile
 Scripts/build-app.sh --install    # package, sign and install
 ```
 
+More self-tests, demo screens for screenshots, in-app updates and the release workflow are
+covered in the [developer notes](Comet%2042/README.md).
+
 <details>
 <summary><b>Project layout</b></summary>
 
@@ -378,11 +408,16 @@ Scripts/build-app.sh --install    # package, sign and install
 | `Comet 42/Sources/Comet/AI/` | Claude and Codex CLI providers, process runner, CLI discovery |
 | `Comet 42/Sources/Comet/App/` | App delegate, settings, self-test |
 | `Comet 42/Sources/Comet/Context/` | Selection reading, clipboard and paste handling, replacing text |
+| `Comet 42/Sources/Comet/History/` | Optional chat history |
 | `Comet 42/Sources/Comet/HotKey/` | Global shortcut |
+| `Comet 42/Sources/Comet/Onboarding/` | Welcome window |
+| `Comet 42/Sources/Comet/Platform/` | Launch at login, update check and in-app installer |
 | `Comet 42/Sources/Comet/Presets/` | Preset model, built-ins and storage |
 | `Comet 42/Sources/Comet/Settings/` | Settings window |
 | `Comet 42/Sources/Comet/UI/` | Panel, chat, Markdown, diff, HUD and the comet glyph |
 | `Comet 42/Scripts/build-app.sh` | Builds, signs and installs the app |
+| `Comet 42/Scripts/release.sh` | Builds the release DMG, ZIP and checksums |
+| `docs/releases/` | Release notes, one file per tag |
 | `Comet 42/Scripts/make-icon.swift` | Draws the app icon; the build redraws it when this file changes |
 
 </details>

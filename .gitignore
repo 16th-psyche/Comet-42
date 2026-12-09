@@ -20,3 +20,17 @@ xcuserdata/
 
 # Release output (Scripts/release.sh)
 Comet 42/dist/
+
+# Local Claude Code guidance and settings, kept out of the repo
+CLAUDE.md
+CLAUDE.local.md
+.claude/settings.local.json
+
+# Secrets and local environment
+.env
+.env.*
+*.key
+*.keychain
+*.keychain-db
+*.mobileprovision
+*.provisionprofile
