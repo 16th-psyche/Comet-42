@@ -23,6 +23,8 @@ final class CometController {
     @ObservationIgnored private let hud: HUDController
     @ObservationIgnored var panel: CometPanelController?
     @ObservationIgnored var openSettings: () -> Void = {}
+    /// Set by the app, so the panel can offer an update it found; nil in the demo.
+    @ObservationIgnored var updates: UpdateChecker?
     /// Which Settings tab shows, and which preset it selects, when Settings opens from the panel.
     var settingsTab = "general"
     var presetToEdit: UUID?

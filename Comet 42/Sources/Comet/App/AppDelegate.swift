@@ -59,6 +59,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         panel = CometPanelController(controller: controller)
         controller.panel = panel
         controller.openSettings = { [weak self] in self?.showSettings() }
+        controller.updates = updates
 
         installMainMenu()
         installStatusItem()
@@ -156,7 +157,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         item.button?.image = CometGlyph.menuBarImage()
         let menu = NSMenu()
         menu.delegate = self
-        let update = menu.addItem(withTitle: "", action: #selector(openUpdatePage), keyEquivalent: "")
+        let update = menu.addItem(withTitle: "", action: #selector(updateAction), keyEquivalent: "")
         update.target = self
         update.isHidden = true
         updateItem = update
@@ -193,17 +194,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     /// The update line is rebuilt each time the menu opens, from the checker's latest answer.
     func menuNeedsUpdate(_ menu: NSMenu) {
         guard let updateItem else { return }
-        if case .available(let version, _) = updates.state {
-            updateItem.title = "Update Available: v\(version)…"
+        updateItem.isHidden = false
+        switch updates.state {
+        case .available(let release):
+            updateItem.title = "Install Update v\(release.version) and Relaunch"
             updateItem.image = NSImage(systemSymbolName: "arrow.down.circle", accessibilityDescription: nil)
-            updateItem.isHidden = false
-        } else {
+        case .downloading(let version, let progress):
+            updateItem.title = "Downloading v\(version)… \(Int(progress * 100))%"
+            updateItem.image = NSImage(systemSymbolName: "arrow.down.circle.dotted", accessibilityDescription: nil)
+        case .installing(let version):
+            updateItem.title = "Installing v\(version)…"
+            updateItem.image = NSImage(systemSymbolName: "arrow.down.circle.dotted", accessibilityDescription: nil)
+        case .failed(_, .some):
+            updateItem.title = "Update Failed: Download from GitHub…"
+            updateItem.image = NSImage(systemSymbolName: "exclamationmark.triangle", accessibilityDescription: nil)
+        default:
             updateItem.isHidden = true
         }
     }
 
-    @objc private func openUpdatePage() {
-        if case .available(_, let page) = updates.state { NSWorkspace.shared.open(page) }
+    @objc private func updateAction() {
+        switch updates.state {
+        case .available: updates.install()
+        case .failed(_, let page?): NSWorkspace.shared.open(page)
+        default: break
+        }
     }
 
     /// The panel hides rather than closes; Settings and the welcome window close for real.
@@ -225,6 +240,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         switch item.action {
         case #selector(closeKeyWindow(_:)):
             return NSApp.keyWindow != nil
+        case #selector(updateAction):
+            switch updates.state {
+            case .available, .failed(_, .some): return true
+            default: return false
+            }
         case #selector(minimizeKeyWindow(_:)):
             guard let window = NSApp.keyWindow else { return false }
             return !(window is CometPanel) && window.styleMask.contains(.miniaturizable)

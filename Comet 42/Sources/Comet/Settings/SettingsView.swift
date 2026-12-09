@@ -208,7 +208,7 @@ private struct GeneralPage: View {
                 }
                 DescribedToggle(
                     title: "Check for updates",
-                    detail: "Asks GitHub once a day whether a newer version exists. Nothing is downloaded or installed for you.",
+                    detail: "Asks GitHub once a day whether a newer version exists. Updates install only when you click Install, and only if they’re signed by the Comet 42 developer.",
                     isOn: $settings.checksForUpdates)
                 .onChange(of: settings.checksForUpdates) {
                     settings.checksForUpdates ? updates.start() : updates.stop()
@@ -934,26 +934,54 @@ private struct AboutPage: View {
 
     @ViewBuilder
     private var updateStatus: some View {
-        HStack(spacing: 8) {
-            switch updates.state {
-            case .checking:
-                ProgressView().controlSize(.small)
-                Text("Checking for updates…").foregroundStyle(.secondary)
-            case .upToDate:
-                Label("Comet 42 is up to date", systemImage: "checkmark.circle.fill")
-                    .foregroundStyle(.green)
-            case .available(let latest, let page):
-                Label("Version \(latest) is available", systemImage: "arrow.down.circle.fill")
-                    .foregroundStyle(.tint)
-                Button("Download") { NSWorkspace.shared.open(page) }
-            case .failed(let message):
-                Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
-            case .idle:
-                EmptyView()
+        VStack(spacing: 8) {
+            HStack(spacing: 8) {
+                switch updates.state {
+                case .checking:
+                    ProgressView().controlSize(.small)
+                    Text("Checking for updates…").foregroundStyle(.secondary)
+                case .upToDate:
+                    Label("Comet 42 is up to date", systemImage: "checkmark.circle.fill")
+                        .foregroundStyle(.green)
+                case .available(let release):
+                    Label("Version \(release.version) is available", systemImage: "arrow.down.circle.fill")
+                        .foregroundStyle(.tint)
+                case .downloading(let version, _):
+                    Text("Downloading version \(version)…").foregroundStyle(.secondary)
+                case .installing(let version):
+                    ProgressView().controlSize(.small)
+                    Text("Installing version \(version). Comet 42 will reopen…").foregroundStyle(.secondary)
+                case .failed(let message, _):
+                    Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: 420)
+                case .idle:
+                    EmptyView()
+                }
             }
-            if updates.state != .checking {
-                Button("Check Now") { Task { await updates.check() } }
-                    .disabled(updates.currentVersion == nil)
+            if case .downloading(_, let progress) = updates.state {
+                ProgressView(value: progress)
+                    .frame(width: 260)
+                    .accessibilityLabel("Download progress")
+            }
+            HStack(spacing: 10) {
+                switch updates.state {
+                case .available(let release):
+                    Button("Install and Relaunch") { updates.install() }
+                        .buttonStyle(.borderedProminent)
+                        .help("Downloads the update, checks its signature, replaces this copy and reopens it")
+                    Button("What’s New") { NSWorkspace.shared.open(release.page) }
+                case .downloading:
+                    Button("Cancel") { updates.cancelInstall() }
+                case .failed(_, let page?):
+                    Button("Download from GitHub") { NSWorkspace.shared.open(page) }
+                    Button("Try Again") { Task { await updates.check() } }
+                case .installing, .checking:
+                    EmptyView()
+                default:
+                    Button("Check Now") { Task { await updates.check() } }
+                        .disabled(updates.currentVersion == nil)
+                }
             }
         }
         .font(.callout)

@@ -17,6 +17,8 @@ screenshot-to-text · Claude and Codex (ChatGPT) in your menu bar</sub>
 [![Swift 6.2](https://img.shields.io/badge/Swift-6.2-F05138?logo=swift&logoColor=white)](Comet%2042/Package.swift)
 [![No API keys](https://img.shields.io/badge/API%20keys-none-6E40C9)](#privacy)
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-3DA639)](LICENSE)
+[![CI](https://github.com/16th-psyche/Comet-42/actions/workflows/ci.yml/badge.svg)](https://github.com/16th-psyche/Comet-42/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/16th-psyche/Comet-42?label=download)](https://github.com/16th-psyche/Comet-42/releases/latest)
 
 [Why](#the-problem-it-solves) · [Features](#features) · [Screenshots](#screenshots) · [Install](#install) · [Usage](#usage) · [Presets](#presets) · [FAQ](#faq) · [Privacy](#privacy)
 
@@ -91,7 +93,7 @@ Codex CLI you already use, so there's no new account and no key to manage.
 - **Uses the AI you already have.** Pick any model from the Claude CLI or your Codex account; both
   stream word by word.
 - **Easy to set up.** A short welcome guide checks your AI tools and permissions, and Comet 42 can
-  open at login and tell you when an update is out.
+  open at login. When an update is out, one click installs it and reopens the app.
 - **Built for everyone.** The panel moves and resizes, text scales up to 160%, VoiceOver labels
   every control, and Reduce Transparency and Increase Contrast are honoured.
 - **Native and small.** Swift and SwiftUI, a single menu-bar app, no third-party dependencies.
@@ -187,6 +189,11 @@ Get **Comet-42-…-macOS-universal.dmg** from the
 > `xattr -dr com.apple.quarantine "/Applications/Comet 42.app"`.
 
 Then do steps **2**, **4** and **5** below: install a CLI, allow Accessibility, and check the CLIs.
+
+**Updating:** from 1.3 on, Comet 42 updates itself. When a new version is out, choose
+**Install Update** in the menu-bar menu, the **Update** button in the panel, or **Settings →
+About**. Comet 42 downloads it, checks that it's signed by the same developer as your copy, puts it
+in place of your copy and reopens. Your settings, presets and Accessibility permission are kept.
 
 ### Build from source
 
@@ -350,7 +357,8 @@ Claude or ChatGPT/Codex plan.
 - **Screen capture asks first.** The first time you use **Capture**, macOS asks for Screen
   Recording permission. Comet 42 only captures the area you drag out.
 - **One small network request of its own.** Besides your AI CLI, Comet 42 only asks GitHub once
-  a day whether a newer version exists. Turn it off in **Settings → General**.
+  a day whether a newer version exists, and downloads an update only when you click **Install**.
+  Turn the check off in **Settings → General**.
 
 ## Development
 

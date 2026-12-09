@@ -18,6 +18,7 @@ Other self-tests:
 .build/debug/Comet --selftest codex      # the Codex path (app-server, with exec fallback)
 .build/debug/Comet --selftest history    # history store: save, cap, reload, clear (offline)
 .build/debug/Comet --selftest updates    # version comparison, plus one GitHub lookup
+.build/debug/Comet --selftest install "/path/to/Comet 42.app"   # in-app update on a spare copy
 ```
 
 To test without a real CLI, point Comet at a stand-in with `COMET_CODEX_PATH` or
@@ -44,6 +45,20 @@ both themes to `docs/screenshots/<shot>-dark.png` and `<shot>-light.png`.
 `.github/workflows/release.yml` then builds the Universal app, signs it with the certificate in the
 `SIGNING_P12_BASE64` and `SIGNING_P12_PASSWORD` secrets, and publishes the DMG, ZIP and
 checksums. `Scripts/release.sh X.Y.Z` builds the same files locally.
+
+## In-app updates
+
+`UpdateChecker` finds the latest GitHub release, and `UpdateInstaller` installs it. Installing
+downloads the release ZIP, checks it against `SHA256SUMS.txt`, and unpacks it. It then accepts the
+new app only if its signature satisfies the **running app's own designated requirement**, which
+means the same bundle id and the same signing certificate, and if its version is the one on offer.
+Only then does it replace the bundle and relaunch. So the certificate in `SIGNING_P12_BASE64` must
+never change: builds signed with any other certificate can't update themselves, and ad hoc builds
+refuse every update.
+
+To test with the live release: `VERSION=1.1.9 Scripts/build-app.sh`, copy `build/Comet 42.app`
+somewhere spare, and run `--selftest install` on that copy. It also checks that a foreign
+signature and a damaged download are refused.
 
 ## Signing
 

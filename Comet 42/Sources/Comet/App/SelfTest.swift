@@ -1,4 +1,5 @@
 import AppKit
+import Security
 
 /// `Comet --selftest [codex]`: drives the real CLI providers from a terminal, no UI involved.
 enum SelfTest {
@@ -42,9 +43,70 @@ enum SelfTest {
         return failures.isEmpty
     }
 
+    /// `Comet --selftest install <path/to/Comet 42.app>`: the whole in-app update on a spare copy,
+    /// without the relaunch. The copy's own signature is the one the download must match, as in
+    /// the app. Also checks that a foreign signature and a damaged download are refused.
+    static func installCheck(_ target: URL) async -> Bool {
+        var failures: [String] = []
+        func expect(_ ok: Bool, _ what: String) { if !ok { failures.append(what) } }
+
+        let sums = "abc123  Comet-42-1.2.0-macOS-universal.zip\nDEF456 *Other.dmg\n"
+        expect(UpdateInstaller.checksum(for: "Comet-42-1.2.0-macOS-universal.zip", in: sums) == "abc123",
+               "reads a checksum line")
+        expect(UpdateInstaller.checksum(for: "Other.dmg", in: sums) == "def456", "reads a binary-mode line")
+        expect(UpdateInstaller.checksum(for: "Missing.zip", in: sums) == nil, "misses a missing file")
+
+        do {
+            let release = try await UpdateChecker.fetchLatest(userAgent: "Comet-42/selftest")
+            print("install: latest release is \(release.version) (\(release.archiveName))")
+            let ownRequirement = try UpdateInstaller.requirement(ofAppAt: target)
+
+            var foreign: SecRequirement?
+            SecRequirementCreateWithString("identifier \"com.example.other\" and anchor apple" as CFString, [], &foreign)
+            let wrongSignature = UpdateInstaller.Release(
+                version: release.version, page: release.page, archive: release.archive,
+                archiveName: release.archiveName, checksums: release.checksums)
+            do {
+                _ = try await UpdateInstaller.install(wrongSignature, replacing: target, requirement: foreign!) { _ in }
+                failures.append("installed an update that fails the signature requirement")
+            } catch {
+                print("install: refused a foreign signature: \(error.localizedDescription)")
+            }
+
+            let damaged = UpdateInstaller.Release(
+                version: release.version, page: release.page, archive: release.checksums,
+                archiveName: release.archiveName, checksums: release.checksums)
+            do {
+                _ = try await UpdateInstaller.install(damaged, replacing: target, requirement: ownRequirement) { _ in }
+                failures.append("installed a download whose checksum doesn't match")
+            } catch {
+                print("install: refused a damaged download: \(error.localizedDescription)")
+            }
+
+            let installed = try await UpdateInstaller.install(
+                release, replacing: target, requirement: ownRequirement) { _ in }
+            let version = Bundle(url: installed)?.infoDictionary?["CFBundleShortVersionString"] as? String
+            expect(version == release.version, "installed copy is \(release.version), found \(version ?? "nothing")")
+            print("install: replaced \(installed.lastPathComponent) with version \(version ?? "?")")
+        } catch {
+            failures.append(error.localizedDescription)
+        }
+        print(failures.isEmpty ? "install: all checks passed" : "install FAILED: " + failures.joined(separator: "; "))
+        return failures.isEmpty
+    }
+
     static func run() {
         if CommandLine.arguments.contains("history") {
             exit(historyCheck() ? 0 : 1)
+        }
+        if let index = CommandLine.arguments.firstIndex(of: "install") {
+            guard CommandLine.arguments.indices.contains(index + 1) else {
+                print("Usage: Comet --selftest install <path/to/Comet 42.app>")
+                exit(2)
+            }
+            let target = URL(fileURLWithPath: CommandLine.arguments[index + 1])
+            Task { exit(await installCheck(target) ? 0 : 1) }
+            RunLoop.main.run()
         }
         if CommandLine.arguments.contains("updates") {
             let cases: [(String, String, Bool)] = [

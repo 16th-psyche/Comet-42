@@ -490,6 +490,7 @@ struct CometView: View {
                     .accessibilityLabel("Notice: \(notice)")
             }
             Spacer(minLength: 8)
+            if let updates = controller.updates { UpdateFooterButton(updates: updates) }
             if settings.keepsHistory {
                 FooterButton(title: "History", keys: "⌘Y", palette: palette) { showsHistory.toggle() }
                     .keyboardShortcut("y", modifiers: .command)
@@ -897,6 +898,42 @@ private struct FooterButton: View {
         .buttonStyle(.plain)
         .foregroundStyle(palette.secondary)
         .help("\(title) (\(keys))")
+    }
+}
+
+/// Appears in the footer only while an update is on offer or under way.
+private struct UpdateFooterButton: View {
+    let updates: UpdateChecker
+
+    var body: some View {
+        switch updates.state {
+        case .available(let release):
+            Button(action: updates.install) {
+                Label("Update to \(release.version)", systemImage: "arrow.down.circle.fill")
+                    .scaledFont(12)
+                    .padding(.horizontal, 8)
+                    .frame(minHeight: 22)
+                    .background(Color.accentColor.opacity(0.15), in: Capsule())
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.tint)
+            .help("Install version \(release.version) and reopen Comet 42")
+        case .downloading(let version, let progress):
+            HStack(spacing: 6) {
+                ProgressView(value: progress).frame(width: 48)
+                Text("Updating to \(version)").scaledFont(12).foregroundStyle(.secondary)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Downloading version \(version), \(Int(progress * 100)) percent")
+        case .installing:
+            HStack(spacing: 6) {
+                ProgressView().controlSize(.mini)
+                Text("Installing…").scaledFont(12).foregroundStyle(.secondary)
+            }
+        default:
+            EmptyView()
+        }
     }
 }
 
