@@ -42,6 +42,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     private var onboardingWindow: NSWindow?
     private let updates = UpdateChecker()
     private var updateItem: NSMenuItem?
+    /// The rule under the update line, shown and hidden with it.
+    private var updateSeparator: NSMenuItem?
 
     private static let mainHotKeyID: UInt32 = 1
     /// Preset shortcuts take ids from here up, one per preset that has a shortcut.
@@ -58,6 +60,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             history: ChatHistoryStore(supportDirectory: support), watcher: watcher, hud: hud)
         panel = CometPanelController(controller: controller)
         controller.panel = panel
+        hud.textScale = { [settings] in settings.textScale }
         controller.openSettings = { [weak self] in self?.showSettings() }
         controller.updates = updates
 
@@ -161,16 +164,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         update.target = self
         update.isHidden = true
         updateItem = update
+        let updateRule = NSMenuItem.separator()
+        updateRule.isHidden = true
+        menu.addItem(updateRule)
+        updateSeparator = updateRule
         let open = menu.addItem(withTitle: "Open Comet 42", action: #selector(openPanel), keyEquivalent: "")
         open.target = self
         menu.addItem(.separator())
         let settings = menu.addItem(withTitle: "Settings…", action: #selector(showSettingsAction), keyEquivalent: ",")
         settings.target = self
-        let welcome = menu.addItem(withTitle: "Welcome…", action: #selector(showOnboardingAction), keyEquivalent: "")
-        welcome.target = self
+        let guide = menu.addItem(withTitle: "Setup Guide…", action: #selector(showOnboardingAction), keyEquivalent: "")
+        guide.target = self
         let check = menu.addItem(withTitle: "Check AI Tools Again", action: #selector(recheck), keyEquivalent: "")
         check.target = self
+        let checkUpdates = menu.addItem(
+            withTitle: "Check for Updates…", action: #selector(checkForUpdatesAction), keyEquivalent: "")
+        checkUpdates.target = self
         menu.addItem(.separator())
+        let about = menu.addItem(withTitle: "About Comet 42", action: #selector(showAboutAction), keyEquivalent: "")
+        about.target = self
         menu.addItem(withTitle: "Quit Comet 42", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         item.menu = menu
         statusItem = item
@@ -195,15 +207,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     func menuNeedsUpdate(_ menu: NSMenu) {
         guard let updateItem else { return }
         updateItem.isHidden = false
+        defer { updateSeparator?.isHidden = updateItem.isHidden }
         switch updates.state {
         case .available(let release):
-            updateItem.title = "Install Update v\(release.version) and Relaunch"
+            updateItem.title = "Install Version \(release.version) and Relaunch"
             updateItem.image = NSImage(systemSymbolName: "arrow.down.circle", accessibilityDescription: nil)
         case .downloading(let version, let progress):
-            updateItem.title = "Downloading v\(version)… \(Int(progress * 100))%"
+            updateItem.title = "Downloading Version \(version)… \(Int(progress * 100))%"
             updateItem.image = NSImage(systemSymbolName: "arrow.down.circle.dotted", accessibilityDescription: nil)
         case .installing(let version):
-            updateItem.title = "Installing v\(version)…"
+            updateItem.title = "Installing Version \(version)…"
             updateItem.image = NSImage(systemSymbolName: "arrow.down.circle.dotted", accessibilityDescription: nil)
         case .failed(_, .some):
             updateItem.title = "Update Failed: Download from GitHub…"
@@ -245,6 +258,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             case .available, .failed(_, .some): return true
             default: return false
             }
+        case #selector(checkForUpdatesAction):
+            return !updates.isBusy
         case #selector(minimizeKeyWindow(_:)):
             guard let window = NSApp.keyWindow else { return false }
             return !(window is CometPanel) && window.styleMask.contains(.miniaturizable)
@@ -265,8 +280,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         showSettings()
     }
 
-    private func showSettings() {
+    /// Asks GitHub now, like About's Check Now, and shows the answer on the About page.
+    @objc private func checkForUpdatesAction() {
+        Task { await updates.check() }
+        showSettings(page: .about)
+    }
+
+    @objc private func showAboutAction() {
+        showSettings(page: .about)
+    }
+
+    private func showSettings(page: SettingsPage? = nil) {
         panel.hide()
+        if let page { controller.settingsTab = page.rawValue }
         if settingsWindow == nil {
             let view = SettingsView(
                 controller: controller, hotKeys: hotKeys,
@@ -284,7 +310,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             window.setContentSize(NSSize(width: 900, height: 640))
             window.isReleasedWhenClosed = false
             window.delegate = self
-            window.center()
+            // Opens where the reader last left it, at the size they chose.
+            if !window.setFrameUsingName("CometSettings") { window.center() }
+            window.setFrameAutosaveName("CometSettings")
             settingsWindow = window
         }
         // An accessory app's activation request is often refused; a regular one's is honoured,

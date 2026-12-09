@@ -31,7 +31,8 @@ struct PaperMenuItem: Identifiable {
         PaperMenuItem(id: "header-" + title, kind: .header, title: title)
     }
 
-    static func divider(_ id: String = "divider") -> PaperMenuItem {
+    /// Each divider needs its own id, so a menu can have more than one.
+    static func divider(_ id: String = "divider-" + UUID().uuidString) -> PaperMenuItem {
         PaperMenuItem(id: id, kind: .divider)
     }
 }
@@ -43,13 +44,22 @@ enum PaperMenuDemo {
 
 /// A button that opens a paper pop-over menu.
 struct PaperMenu<Label: View>: View {
-    /// Names the menu for the demo's `--menu`.
+    /// Names the menu for the demo's `--menu`, and for VoiceOver.
     let id: String
+    var accessibilityName: String?
     let items: () -> [PaperMenuItem]
     @ViewBuilder let label: Label
     @State private var isOpen = false
-    @Environment(\.theme) private var theme
-    @Environment(\.uiScale) private var scale
+
+    init(
+        id: String, accessibilityName: String? = nil, items: @escaping () -> [PaperMenuItem],
+        @ViewBuilder label: () -> Label
+    ) {
+        self.id = id
+        self.accessibilityName = accessibilityName
+        self.items = items
+        self.label = label()
+    }
 
     var body: some View {
         Button {
@@ -58,10 +68,8 @@ struct PaperMenu<Label: View>: View {
             label
         }
         .buttonStyle(.plain)
-        .popover(isPresented: $isOpen, arrowEdge: .bottom) {
-            PaperMenuList(items: items()) { isOpen = false }
-                .environment(\.theme, theme)
-                .environment(\.uiScale, scale)
+        .paperPopover(isPresented: $isOpen, arrowEdge: .bottom) {
+            PaperMenuList(items: items(), name: accessibilityName ?? id) { isOpen = false }
         }
         .onAppear {
             if PaperMenuDemo.open == id {
@@ -73,6 +81,7 @@ struct PaperMenu<Label: View>: View {
 
 private struct PaperMenuList: View {
     let items: [PaperMenuItem]
+    let name: String
     let close: () -> Void
     @State private var highlighted: Int?
     @FocusState private var focused: Bool
@@ -83,37 +92,43 @@ private struct PaperMenuList: View {
     }
 
     var body: some View {
-        ScrollView(.vertical) {
-            VStack(alignment: .leading, spacing: 1) {
-                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                    row(item, index: index)
+        ScrollViewReader { proxy in
+            ScrollView(.vertical) {
+                VStack(alignment: .leading, spacing: 1) {
+                    ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                        row(item, index: index).id(index)
+                    }
                 }
+                .padding(6)
             }
-            .padding(6)
+            .scrollBounceBehavior(.basedOnSize)
+            .onChange(of: highlighted) { _, index in
+                guard let index else { return }
+                proxy.scrollTo(index)
+            }
         }
-        .scrollBounceBehavior(.basedOnSize)
         .frame(minWidth: 240, maxHeight: 460)
         .fixedSize(horizontal: true, vertical: false)
-        .background {
-            ZStack {
-                theme.background
-                PaperGrain()
-            }
-            .padding(-20)
-        }
-        .foregroundStyle(theme.text)
-        .background(PlainPopover(isDark: theme.isDark))
         .focusable()
         .focusEffectDisabled()
         .focused($focused)
         .onKeyPress(.downArrow) { move(1); return .handled }
         .onKeyPress(.upArrow) { move(-1); return .handled }
+        .onKeyPress(.home) { highlighted = choosable.first; return .handled }
+        .onKeyPress(.end) { highlighted = choosable.last; return .handled }
         .onKeyPress(.return) {
             if let highlighted { choose(highlighted) }
             return .handled
         }
         .onKeyPress(.escape) { close(); return .handled }
-        .onAppear { focused = true }
+        .onAppear {
+            // Start on the current choice, so Return keeps it and the arrows move from it.
+            highlighted = choosable.first { items[$0].checked } ?? choosable.first
+            // The pop-over's window becomes key a moment after it appears; focus only sticks then.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { focused = true }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(name)
     }
 
     @ViewBuilder
@@ -129,6 +144,7 @@ private struct PaperMenuList: View {
                 .accessibilityAddTraits(.isHeader)
         case .divider:
             Rectangle().fill(theme.border).frame(height: 1).padding(.vertical, 5).padding(.horizontal, 6)
+                .accessibilityHidden(true)
         case .action:
             let lit = highlighted == index && item.enabled
             Button {
@@ -156,7 +172,7 @@ private struct PaperMenuList: View {
                 .padding(.vertical, 5)
                 .background {
                     if lit {
-                        RoundedRectangle(cornerRadius: 3, style: .continuous)
+                        RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
                             .fill(theme.surfaceHover)
                             .overlay(alignment: .leading) {
                                 Rectangle().fill(theme.accent).frame(width: 3)
@@ -168,8 +184,15 @@ private struct PaperMenuList: View {
             .buttonStyle(.plain)
             .disabled(!item.enabled)
             .opacity(item.enabled ? 1 : 0.45)
-            .onHover { if $0 { highlighted = index } }
+            .onHover { inside in
+                if inside, item.enabled {
+                    highlighted = index
+                } else if !inside, highlighted == index {
+                    highlighted = nil
+                }
+            }
             .accessibilityLabel(item.title)
+            .accessibilityValue(item.checked ? "Selected" : "")
             .accessibilityAddTraits(item.checked ? .isSelected : [])
             .accessibilityHint(item.hint.map { "Shortcut \($0)" } ?? "")
         }
@@ -191,45 +214,5 @@ private struct PaperMenuList: View {
         close()
         // Let the pop-over close first, so focus can go back to the panel.
         DispatchQueue.main.async { action() }
-    }
-}
-
-/// Takes the frosted glass out of the pop-over that hosts this view. A pop-over is vibrant by
-/// default, which washes every colour inside it towards grey; with a plain appearance and its
-/// glass hidden, the paper and inks print as they do in the panel.
-private struct PlainPopover: NSViewRepresentable {
-    let isDark: Bool
-
-    func makeNSView(context: Context) -> NSView { Fixer(isDark: isDark) }
-    func updateNSView(_ nsView: NSView, context: Context) {}
-
-    final class Fixer: NSView {
-        let isDark: Bool
-
-        init(isDark: Bool) {
-            self.isDark = isDark
-            super.init(frame: .zero)
-        }
-
-        required init?(coder: NSCoder) { nil }
-
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            guard let window else { return }
-            window.appearance = NSAppearance(named: isDark ? .darkAqua : .aqua)
-            guard let frame = window.contentView?.superview else { return }
-            Self.hideGlass(in: frame)
-        }
-
-        private static func hideGlass(in view: NSView) {
-            for child in view.subviews {
-                if let glass = child as? NSVisualEffectView {
-                    glass.state = .inactive
-                    glass.isHidden = true
-                } else {
-                    hideGlass(in: child)
-                }
-            }
-        }
     }
 }

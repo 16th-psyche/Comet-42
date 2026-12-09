@@ -19,8 +19,13 @@ private struct ScaledFont: ViewModifier {
     let weight: Font.Weight
     let design: Font.Design
 
+    /// To the nearest half point, so 10.5 and 11 stay different sizes but scaled text lands on
+    /// sizes the font renders cleanly. These sizes are deliberately fixed: the reader's text
+    /// size setting (`uiScale`) is the one scale that applies.
+    static func snap(_ size: CGFloat) -> CGFloat { (size * 2).rounded() / 2 }
+
     func body(content: Content) -> some View {
-        content.font(.system(size: (size * scale).rounded(), weight: weight, design: design))
+        content.font(.system(size: Self.snap(size * scale), weight: weight, design: design))
     }
 }
 
@@ -38,7 +43,7 @@ private struct NamedScaledFont: ViewModifier {
     let size: CGFloat
 
     func body(content: Content) -> some View {
-        content.font(.custom(name, fixedSize: (size * scale).rounded()))
+        content.font(.custom(name, fixedSize: ScaledFont.snap(size * scale)))
     }
 }
 

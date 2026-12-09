@@ -1,4 +1,5 @@
 import AppKit
+import CoreGraphics
 import SwiftUI
 
 /// The Settings window: a System Settings–style sidebar of pages.
@@ -31,7 +32,9 @@ struct SettingsView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background { RetroBackground(kind: .window).ignoresSafeArea() }
         }
+        .toolbar(removing: .sidebarToggle)
         .toolbarBackground(.hidden, for: .windowToolbar)
+        .foregroundStyle(theme.text)
         .frame(minWidth: 820, idealWidth: 900, minHeight: 560, idealHeight: 640)
     }
 
@@ -130,7 +133,7 @@ private struct PageHeader: View {
             }
             Spacer()
         }
-        .padding(.horizontal, 24)
+        .padding(.horizontal, SettingsLayout.inset)
         .padding(.top, 20)
         .padding(.bottom, 4)
         .accessibilityElement(children: .combine)
@@ -138,26 +141,7 @@ private struct PageHeader: View {
     }
 }
 
-/// A form section with a retro header.
-private struct RetroSection<Content: View>: View {
-    let title: String
-    @ViewBuilder let content: Content
-
-    init(_ title: String, @ViewBuilder content: () -> Content) {
-        self.title = title
-        self.content = content()
-    }
-
-    var body: some View {
-        Section {
-            content
-        } header: {
-            RetroSectionHeader(title)
-        }
-    }
-}
-
-/// A page: its header, then a grouped form.
+/// A page: its header, then its sections on a scrolling sheet.
 private struct SettingsForm<Content: View>: View {
     let page: SettingsPage
     @ViewBuilder let content: Content
@@ -165,9 +149,16 @@ private struct SettingsForm<Content: View>: View {
     var body: some View {
         VStack(spacing: 0) {
             PageHeader(page: page)
-            Form { content }
-                .formStyle(.grouped)
-                .scrollContentBackground(.hidden)
+            ScrollView {
+                VStack(alignment: .leading, spacing: SettingsLayout.sectionSpacing) {
+                    content
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, SettingsLayout.inset)
+                .padding(.top, 16)
+                .padding(.bottom, 28)
+            }
+            .scrollBounceBehavior(.basedOnSize)
         }
     }
 }
@@ -190,58 +181,49 @@ private struct GeneralPage: View {
     var body: some View {
         @Bindable var settings = settings
         SettingsForm(page: .general) {
-            Section {
-                LabeledContent {
-                    HotKeyRecorder(chord: settings.hotKey, hotKeys: hotKeys) { chord in
-                        settings.hotKey = chord
-                        hotKeyFailed = !applyHotKey()
+            SettingsSection("Shortcut") {
+                VStack(alignment: .leading, spacing: 8) {
+                    SettingsRow(
+                        "Open Comet 42", caption: "Works in any app. Select text or copy a screenshot first."
+                    ) {
+                        HotKeyRecorder(chord: settings.hotKey, hotKeys: hotKeys) { chord in
+                            settings.hotKey = chord
+                            hotKeyFailed = !applyHotKey()
+                        }
                     }
-                } label: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Open Comet 42")
-                        Text("Works in any app. Select text or copy a screenshot first.")
-                            .font(.caption).foregroundStyle(theme.textSecondary)
+                    if hotKeyFailed {
+                        ErrorLabel("Another app already uses that shortcut. Pick a different one.", size: 12)
+                    } else if isBareShift(settings.hotKey) {
+                        ErrorLabel(
+                            "Shift + a key also blocks typing that character with Shift in every app.", size: 12)
                     }
                 }
-                if hotKeyFailed {
-                    Label(
-                        "Another app already uses that shortcut. Pick a different one.",
-                        systemImage: "exclamationmark.triangle.fill"
-                    )
-                    .font(.callout).foregroundStyle(theme.warning)
-                } else if isBareShift(settings.hotKey) {
-                    Label(
-                        "Shift + a key also blocks typing that character with Shift in every app.",
-                        systemImage: "exclamationmark.triangle"
-                    )
-                    .font(.callout).foregroundStyle(theme.warning)
-                }
-            } header: {
-                RetroSectionHeader("Shortcut")
             }
 
-            RetroSection("Startup") {
-                DescribedToggle(
-                    title: "Open at login",
-                    detail: "Starts Comet 42 in the menu bar when you log in, so the shortcut always works.",
-                    isOn: $launchesAtLogin)
+            SettingsSection("Startup") {
+                VStack(alignment: .leading, spacing: 6) {
+                    DescribedToggle(
+                        title: "Open at login",
+                        detail: "Starts Comet 42 in the menu bar when you log in, so the shortcut always works.",
+                        isOn: $launchesAtLogin)
+                    if let loginError {
+                        ErrorLabel(loginError, size: 12)
+                    }
+                }
                 .onChange(of: launchesAtLogin) {
                     loginError = LaunchAtLogin.set(launchesAtLogin)
                     if loginError != nil { launchesAtLogin = LaunchAtLogin.isEnabled }
                 }
-                if let loginError {
-                    Text(loginError).font(.caption).foregroundStyle(theme.warning)
-                }
                 DescribedToggle(
                     title: "Check for updates",
-                    detail: "Asks GitHub once a day whether a newer version exists. Updates install only when you click Install, and only if they’re signed by the Comet 42 developer.",
+                    detail: "Asks GitHub once a day. Nothing installs until you click Install.",
                     isOn: $settings.checksForUpdates)
                 .onChange(of: settings.checksForUpdates) {
                     settings.checksForUpdates ? updates.start() : updates.stop()
                 }
             }
 
-            RetroSection("Behaviour") {
+            SettingsSection("Behaviour") {
                 DescribedToggle(
                     title: "Hide the panel when you click elsewhere",
                     detail: "Turn off to keep it open, like the pin button in the panel.",
@@ -253,30 +235,19 @@ private struct GeneralPage: View {
                     isOn: $settings.autoAttachClipboardImage)
             }
 
-            Section {
+            SettingsSection("History") {
                 DescribedToggle(
                     title: "Keep chat history",
                     detail: "Saves your last \(ChatHistoryStore.limit) chats on this Mac (text only, never images). Open them with History (⌘Y) in the panel.",
                     isOn: $settings.keepsHistory)
-                LabeledContent {
+                SettingsRow("Saved chats", caption: savedChatsCaption) {
                     Button("Clear History…") { confirmsClear = true }
+                        .buttonStyle(InkButtonStyle())
                         .disabled(controller.history.chats.isEmpty)
-                } label: {
-                    Text(controller.history.chats.isEmpty
-                        ? "No saved chats"
-                        : "\(controller.history.chats.count) saved chat\(controller.history.chats.count == 1 ? "" : "s")")
-                        .foregroundStyle(theme.textSecondary)
                 }
-            } header: {
-                RetroSectionHeader("History")
-            }
-            .confirmationDialog("Delete all saved chats?", isPresented: $confirmsClear) {
-                Button("Clear History", role: .destructive) { controller.history.clear() }
-            } message: {
-                Text("This can’t be undone.")
             }
 
-            RetroSection("In the panel") {
+            SettingsSection("In the panel") {
                 ShortcutTip(keys: ["↩"], text: "Ask")
                 ShortcutTip(keys: ["⌘", "1–9"], text: "Run a preset")
                 ShortcutTip(keys: ["⌘", "V"], text: "Paste text, a screenshot or a file")
@@ -286,6 +257,16 @@ private struct GeneralPage: View {
                 ShortcutTip(keys: ["esc"], text: "Close")
             }
         }
+        .confirmationDialog("Delete all saved chats?", isPresented: $confirmsClear) {
+            Button("Clear History", role: .destructive) { controller.history.clear() }
+        } message: {
+            Text("This can’t be undone.")
+        }
+    }
+
+    private var savedChatsCaption: String {
+        let count = controller.history.chats.count
+        return count == 0 ? "None yet" : "\(count) saved chat\(count == 1 ? "" : "s") on this Mac"
     }
 
     private func isBareShift(_ chord: HotKeyChord) -> Bool {
@@ -304,44 +285,47 @@ private struct PanelPage: View {
         @Bindable var settings = settings
         let percent = Int((settings.textScale * 100).rounded())
         SettingsForm(page: .panel) {
-            RetroSection("Text size") {
+            SettingsSection("Text size") {
                 HStack(spacing: 10) {
-                    Image(systemName: "textformat.size.smaller").accessibilityHidden(true)
+                    Image(systemName: "textformat.size.smaller")
+                        .foregroundStyle(theme.textSecondary)
+                        .accessibilityHidden(true)
                     Slider(value: $settings.textScale, in: AppSettings.textScaleRange, step: 0.05)
                         .accessibilityLabel("Text size")
                         .accessibilityValue("\(percent) percent")
-                    Image(systemName: "textformat.size.larger").accessibilityHidden(true)
+                    Image(systemName: "textformat.size.larger")
+                        .foregroundStyle(theme.textSecondary)
+                        .accessibilityHidden(true)
                     Text("\(percent)%")
                         .monospacedDigit()
                         .frame(width: 44, alignment: .trailing)
                     Button("Reset") { settings.textScale = 1 }
+                        .buttonStyle(InkButtonStyle())
                         .disabled(settings.textScale == 1)
                 }
-                Text("Fix spelling, then paste it back.")
-                    .font(.system(size: (15 * settings.textScale).rounded()))
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(10)
-                    .background(theme.surface, in: RoundedRectangle(cornerRadius: 8))
-                    .accessibilityLabel("Preview of the panel text size")
-            }
-
-            RetroSection("Position") {
-                DescribedToggle(
-                    title: "Open where I last left it",
-                    detail: "Off opens the panel near the top of the screen with the pointer.",
-                    isOn: $settings.remembersPanelPosition)
-                LabeledContent {
-                    Button("Reset Size and Position") { controller.resetPanelGeometry() }
-                } label: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Size and position")
-                        Text("\(Int(settings.panelWidth)) pt wide, grows up to \(Int(settings.panelMaxHeight)) pt tall")
-                            .font(.caption).foregroundStyle(theme.textSecondary).monospacedDigit()
-                    }
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Preview").retroLabel(9.5).foregroundStyle(theme.textSecondary)
+                    Text("Fix spelling, then paste it back.")
+                        .font(.system(size: (15 * settings.textScale).rounded()))
+                        .accessibilityLabel("Preview of the panel text size")
                 }
             }
 
-            RetroSection("Moving and resizing") {
+            SettingsSection("Position") {
+                DescribedToggle(
+                    title: "Reopen where you left it",
+                    detail: "Off opens the panel near the top of the screen with the pointer.",
+                    isOn: $settings.remembersPanelPosition)
+                SettingsRow(
+                    "Size and position",
+                    caption: "\(Int(settings.panelWidth)) pt wide, grows up to \(Int(settings.panelMaxHeight)) pt tall"
+                ) {
+                    Button("Reset Size and Position") { controller.resetPanelGeometry() }
+                        .buttonStyle(InkButtonStyle())
+                }
+            }
+
+            SettingsSection("Moving and resizing") {
                 ShortcutTip(keys: ["drag title bar"], text: "Move the panel")
                 ShortcutTip(keys: ["drag an edge"], text: "Resize it")
                 ShortcutTip(keys: ["⌘", "+"], text: "Larger text")
@@ -360,43 +344,44 @@ private struct ModelsPage: View {
     @State private var codexModelsText = ""
     private var settings: AppSettings { controller.settings }
 
+    private static let efforts: [(value: String, title: String)] = [
+        ("", "Default"), ("low", "Low"), ("medium", "Medium"), ("high", "High"), ("xhigh", "Max")
+    ]
+
     @Environment(\.theme) private var theme
     var body: some View {
         @Bindable var settings = settings
         SettingsForm(page: .models) {
-            Section {
+            SettingsSection("Default models") {
                 ModelPicker(
-                    title: "Questions", detail: "Free-form questions and follow-ups",
+                    title: "Questions", detail: "Free-form questions and follow-ups", menuID: "model-questions",
                     choice: $settings.chatModel, backends: controller.backends)
                 ModelPicker(
                     title: "Presets", detail: "A preset can override this in its own settings",
-                    choice: $settings.actionModel, backends: controller.backends)
-            } header: {
-                RetroSectionHeader("Default models")
-            } footer: {
-                Text("A faster model (such as Haiku) keeps presets snappy; a larger one answers harder questions.")
-                    .font(.caption).foregroundStyle(theme.textSecondary)
+                    menuID: "model-presets", choice: $settings.actionModel, backends: controller.backends)
+                SettingsNote(
+                    "A faster model (such as Haiku) keeps presets snappy; a larger one answers harder questions.")
             }
 
-            RetroSection("Reasoning effort") {
-                Picker("Effort", selection: $settings.effort) {
-                    Text("Default").tag("")
-                    ForEach(["low", "medium", "high", "xhigh"], id: \.self) {
-                        Text($0 == "xhigh" ? "Max" : $0.capitalized).tag($0)
-                    }
+            SettingsSection("Reasoning effort") {
+                VStack(alignment: .leading, spacing: 8) {
+                    ChipSegments(name: "Reasoning effort", options: Self.efforts, selection: $settings.effort)
+                    SettingsNote("Higher effort thinks longer before answering. Default leaves it to the CLI.")
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                Text("Higher effort thinks longer before answering. Default leaves it to the CLI.")
-                    .font(.caption).foregroundStyle(theme.textSecondary)
             }
 
-            RetroSection("Codex") {
-                TextField("Extra models", text: $codexModelsText, prompt: Text("gpt-5.5, o4-mini"))
-                    .onSubmit(save)
-                    .onChange(of: codexModelsText) { save() }
-                Text("Comet 42 lists your Codex account’s models automatically. Add names here, separated by commas, only if one is missing.")
-                    .font(.caption).foregroundStyle(theme.textSecondary)
+            SettingsSection("Codex") {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Extra models").foregroundStyle(theme.text)
+                    TextField("Extra models", text: $codexModelsText, prompt: Text("gpt-5.5, o4-mini"))
+                        .paperField()
+                        .labelsHidden()
+                        .accessibilityLabel("Extra Codex models")
+                        .onSubmit(save)
+                        .onChange(of: codexModelsText) { save() }
+                    SettingsNote(
+                        "Comet 42 lists your Codex account’s models automatically. Add names here, separated by commas, only if one is missing.")
+                }
             }
         }
         .onAppear { codexModelsText = settings.codexModels.joined(separator: ", ") }
@@ -411,34 +396,83 @@ private struct ModelsPage: View {
     }
 }
 
+/// A row that picks a model from each tool's catalog, in a paper drop-down.
 private struct ModelPicker: View {
     let title: String
-    let detail: String
-    @Binding var choice: ModelChoice
+    let detail: String?
+    let menuID: String
+    @Binding var choice: ModelChoice?
+    /// The name of "no choice of its own", when the row allows one (a preset's model).
+    var defaultTitle: String?
     let backends: AIBackends
 
     @Environment(\.theme) private var theme
+
+    /// A required choice, such as the default models.
+    init(
+        title: String, detail: String?, menuID: String, choice: Binding<ModelChoice>, backends: AIBackends
+    ) {
+        self.title = title
+        self.detail = detail
+        self.menuID = menuID
+        self._choice = Binding(
+            get: { choice.wrappedValue },
+            set: { if let value = $0 { choice.wrappedValue = value } })
+        self.defaultTitle = nil
+        self.backends = backends
+    }
+
+    /// An optional choice, where nil means `defaultTitle`.
+    init(
+        title: String, detail: String?, menuID: String, choice: Binding<ModelChoice?>, defaultTitle: String,
+        backends: AIBackends
+    ) {
+        self.title = title
+        self.detail = detail
+        self.menuID = menuID
+        self._choice = choice
+        self.defaultTitle = defaultTitle
+        self.backends = backends
+    }
+
     var body: some View {
-        Picker(selection: $choice) {
-            ForEach(AIBackend.allCases) { backend in
-                Section(backend.title) {
-                    ForEach(options(for: backend), id: \.self) { option in
-                        Text(name(of: option)).tag(option)
-                    }
-                }
+        let current = choice.map(name(of:)) ?? defaultTitle ?? ""
+        SettingsRow(title, caption: detail) {
+            PaperMenu(id: menuID, accessibilityName: title, items: items) {
+                MenuTrigger(title: current, minWidth: 190)
             }
-        } label: {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                Text(detail).font(.caption).foregroundStyle(theme.textSecondary)
-            }
+            .help("Choose a model")
+            .accessibilityLabel("\(title): \(current)")
         }
     }
 
-    /// The current choice stays listed even before the CLI has reported its catalog.
+    private func items() -> [PaperMenuItem] {
+        var list: [PaperMenuItem] = []
+        if let defaultTitle {
+            list.append(.action(defaultTitle, checked: choice == nil, id: "default") { choice = nil })
+        }
+        for backend in AIBackend.allCases {
+            list.append(.header(backend.title))
+            let options = options(for: backend)
+            if options.isEmpty {
+                list.append(.action("No models listed yet", enabled: false, id: "empty-" + backend.rawValue) {})
+            }
+            for option in options {
+                list.append(
+                    .action(
+                        name(of: option), checked: option == choice,
+                        id: backend.rawValue + "-" + option.model
+                    ) { choice = option })
+            }
+        }
+        return list
+    }
+
+    /// The current choice stays listed even before the CLI has reported its catalog, or when it
+    /// no longer offers that model.
     private func options(for backend: AIBackend) -> [ModelChoice] {
         var result = backends.models(for: backend).map { ModelChoice(backend: backend, model: $0.id) }
-        if choice.backend == backend, !result.contains(choice) { result.insert(choice, at: 0) }
+        if let choice, choice.backend == backend, !result.contains(choice) { result.insert(choice, at: 0) }
         return result
     }
 
@@ -456,21 +490,19 @@ private struct ToolsPage: View {
     @Environment(\.theme) private var theme
     var body: some View {
         SettingsForm(page: .tools) {
-            ForEach(AIBackend.allCases) { backend in
-                Section {
+            SettingsSection("Command-line tools") {
+                ForEach(AIBackend.allCases) { backend in
                     ToolCard(backend: backend, status: backends.status(backend))
                 }
-            }
-            Section {
-                HStack {
-                    Text("No API keys are stored in Comet 42. Each tool uses its own sign-in.")
-                        .font(.callout).foregroundStyle(theme.textSecondary)
-                    Spacer()
+                SettingsRow(
+                    "Sign-in", caption: "No API keys are stored in Comet 42. Each tool uses its own sign-in."
+                ) {
                     Button {
                         backends.refresh()
                     } label: {
                         Label("Check Again", systemImage: "arrow.clockwise")
                     }
+                    .buttonStyle(InkButtonStyle())
                 }
             }
         }
@@ -491,18 +523,14 @@ private struct PresetsPage: View {
     var body: some View {
         VStack(spacing: 0) {
             PageHeader(page: .presets)
-            HStack(spacing: 0) {
+            HStack(alignment: .top, spacing: 18) {
                 presetList
-                    .frame(width: 290)
-                Divider()
+                    .frame(minWidth: 200, idealWidth: 230, maxWidth: 260)
                 editor
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .background(theme.surface)
-            .clipShape(RoundedRectangle(cornerRadius: 10))
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(theme.border))
-            .padding(.horizontal, 20)
-            .padding(.vertical, 14)
+            .padding(.leading, SettingsLayout.inset)
+            .padding(.top, 16)
         }
         .onAppear {
             takeRequestedPreset()
@@ -527,7 +555,12 @@ private struct PresetsPage: View {
                 ForEach(Array(store.presets.enumerated()), id: \.element.id) { index, preset in
                     HStack(spacing: 8) {
                         IconTile(symbol: preset.symbol, tone: tone(for: preset), size: 22)
-                        Text(preset.name).lineLimit(1)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(preset.name).lineLimit(1).foregroundStyle(theme.text)
+                            if preset.transformsText {
+                                Text("Rewrites").retroLabel(9).foregroundStyle(theme.teal)
+                            }
+                        }
                         Spacer(minLength: 4)
                         if index < 9 {
                             Text("⌘\(index + 1)")
@@ -548,14 +581,14 @@ private struct PresetsPage: View {
             }
             .listStyle(.sidebar)
             .scrollContentBackground(.hidden)
-            Divider()
+            SettingsRule()
             HStack(spacing: 2) {
                 BarButton(symbol: "plus", label: "Add preset") { add() }
                 BarButton(symbol: "minus", label: "Delete preset") { delete() }
                     .disabled(selection == nil)
                 BarButton(symbol: "plus.square.on.square", label: "Duplicate preset") { duplicate() }
                     .disabled(selection == nil)
-                Divider().frame(height: 16).padding(.horizontal, 4)
+                SettingsRule(vertical: true).frame(height: 16).padding(.horizontal, 4)
                 BarButton(symbol: "arrow.up", label: "Move preset up (⌥⌘↑)") {
                     if let selection { store.move(id: selection, by: -1) }
                 }
@@ -568,21 +601,32 @@ private struct PresetsPage: View {
                     selection == nil
                         || selection.flatMap(store.index(of:)) == store.presets.count - 1)
                 .keyboardShortcut(.downArrow, modifiers: [.command, .option])
-                Spacer()
-                Menu {
-                    Button("Restore Defaults…") { confirmsRestore = true }
-                } label: {
+                Spacer(minLength: 0)
+                PaperMenu(id: "presets-more", accessibilityName: "More preset actions", items: moreItems) {
                     Image(systemName: "ellipsis.circle")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(theme.textSecondary)
+                        .frame(width: 24, height: 24)
+                        .contentShape(Rectangle())
                 }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .fixedSize()
                 .help("More")
                 .accessibilityLabel("More preset actions")
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 6)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 4)
         }
+        .settingsCardChrome()
+        .padding(.bottom, 20)
+    }
+
+    private func moreItems() -> [PaperMenuItem] {
+        [
+            .action("Show Presets File", symbol: "doc.text.magnifyingglass") {
+                NSWorkspace.shared.activateFileViewerSelecting([store.fileWritingIfMissing()])
+            },
+            .divider("presets-more-divider"),
+            .action("Restore Defaults…", symbol: "arrow.counterclockwise") { confirmsRestore = true }
+        ]
     }
 
     @ViewBuilder
@@ -597,11 +641,17 @@ private struct PresetsPage: View {
         } else {
             VStack(spacing: 10) {
                 Image(systemName: "wand.and.sparkles")
-                    .font(.system(size: 34)).foregroundStyle(.tertiary)
-                Text("Select a preset to edit it").font(.headline)
-                Text("Reorder by dragging, with ↑ ↓ below, or ⌥⌘↑ / ⌥⌘↓.")
-                    .font(.callout).foregroundStyle(theme.textSecondary)
+                    .font(.system(size: 34)).foregroundStyle(theme.textSecondary)
+                    .accessibilityHidden(true)
+                if store.presets.isEmpty {
+                    Text("No presets. Add one with +.").font(.headline).foregroundStyle(theme.text)
+                } else {
+                    Text("Select a preset to edit it").font(.headline).foregroundStyle(theme.text)
+                    Text("Reorder by dragging, with ↑ ↓ below, or ⌥⌘↑ / ⌥⌘↓.")
+                        .font(.callout).foregroundStyle(theme.textSecondary)
+                }
             }
+            .padding(.trailing, SettingsLayout.inset)
         }
     }
 
@@ -637,9 +687,7 @@ private struct PresetsPage: View {
     }
 
     private func add() {
-        let preset = Preset(
-            name: "New Preset", symbol: "sparkles",
-            instructions: "Describe what to do with the text.")
+        let preset = Preset(name: "New Preset", symbol: "sparkles", instructions: "")
         store.upsert(preset)
         selection = preset.id
     }
@@ -678,10 +726,8 @@ private struct BarButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .frame(width: 24, height: 22)
-                .contentShape(Rectangle())
         }
-        .buttonStyle(.borderless)
+        .buttonStyle(IconButtonStyle(size: 12))
         .help(label)
         .accessibilityLabel(label)
     }
@@ -700,117 +746,148 @@ private struct PresetEditor: View {
 
     @Environment(\.theme) private var theme
     var body: some View {
-        Form {
-            Section {
-                HStack(spacing: 14) {
-                    Button {
-                        showsSymbols = true
-                    } label: {
-                        IconTile(symbol: preset.symbol, tone: tone, size: 44)
-                    }
-                    .buttonStyle(.plain)
-                    .help("Choose an icon")
-                    .accessibilityLabel("Icon: \(preset.symbol). Choose an icon")
-                    .popover(isPresented: $showsSymbols, arrowEdge: .bottom) {
-                        SymbolPicker(selection: $preset.symbol) { showsSymbols = false }
-                    }
-                    VStack(alignment: .leading, spacing: 4) {
-                        TextField("Name", text: $preset.name, prompt: Text("Preset name"))
-                            .textFieldStyle(.plain)
-                            .font(.title3.weight(.semibold))
-                            .labelsHidden()
-                            .accessibilityLabel("Preset name")
-                        Text(index < 9 ? "⌘\(index + 1) in the panel" : "No shortcut (move it into the first nine)")
-                            .font(.caption).foregroundStyle(theme.textSecondary)
+        ScrollView {
+            VStack(alignment: .leading, spacing: SettingsLayout.sectionSpacing) {
+                SettingsSection("Name and icon") {
+                    HStack(spacing: 14) {
+                        Button {
+                            showsSymbols = true
+                        } label: {
+                            IconTile(symbol: preset.symbol, tone: tone, size: 44)
+                        }
+                        .buttonStyle(.plain)
+                        .help("Choose an icon")
+                        .accessibilityLabel("Icon: \(SymbolPicker.readableName(preset.symbol)). Choose an icon")
+                        .paperPopover(isPresented: $showsSymbols, arrowEdge: .bottom) {
+                            SymbolPicker(selection: $preset.symbol) { showsSymbols = false }
+                        }
+                        VStack(alignment: .leading, spacing: 6) {
+                            TextField("Name", text: $preset.name, prompt: Text("Preset name"))
+                                .font(.title3.weight(.semibold))
+                                .paperField()
+                                .labelsHidden()
+                                .accessibilityLabel("Preset name")
+                            Text(index < 9 ? "Panel key ⌘\(index + 1)" : "No panel key (only the first nine get one)")
+                                .font(.caption).foregroundStyle(theme.textSecondary)
+                        }
                     }
                 }
-                .padding(.vertical, 4)
-            }
 
-            Section {
-                TextEditor(text: $preset.instructions)
-                    .font(.system(size: 12.5))
-                    .scrollContentBackground(.hidden)
-                    .frame(minHeight: 170)
-                    .accessibilityLabel("Instructions")
-            } header: {
-                HStack {
-                    Text("Instructions")
-                    Spacer()
+                SettingsSection("Instructions") {
                     Text("\(preset.instructions.count) characters")
                         .font(.caption).foregroundStyle(theme.textSecondary).monospacedDigit()
-                }
-            } footer: {
-                Text("Tell the model what to do with the selected text, pasted text or screenshot.")
-                    .font(.caption).foregroundStyle(theme.textSecondary)
-            }
-
-            Section {
-                LabeledContent {
-                    HStack(spacing: 6) {
-                        HotKeyRecorder(chord: preset.hotKey, hotKeys: hotKeys) { chord in
-                            if let owner = takenShortcuts[chord] {
-                                shortcutClash = "\(chord.displayString) is already used by \(owner)."
-                            } else {
-                                shortcutClash = nil
-                                preset.hotKey = chord
-                            }
-                        }
-                        if preset.hotKey != nil {
-                            Button {
-                                preset.hotKey = nil
-                                shortcutClash = nil
-                            } label: {
-                                Image(systemName: "xmark.circle.fill").foregroundStyle(theme.textSecondary)
-                            }
-                            .buttonStyle(.plain)
-                            .help("Remove shortcut")
-                            .accessibilityLabel("Remove shortcut")
-                        }
-                    }
-                } label: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Run from any app")
-                        Text("Select text anywhere and press it. No panel opens if the result replaces the selection directly.")
-                            .font(.caption).foregroundStyle(theme.textSecondary)
+                } content: {
+                    VStack(alignment: .leading, spacing: 6) {
+                        InstructionsEditor(text: $preset.instructions)
+                        SettingsNote("Tell the model what to do with the selected text, pasted text or screenshot.")
                     }
                 }
-                if let shortcutClash {
-                    Label(shortcutClash, systemImage: "exclamationmark.triangle.fill")
-                        .font(.callout).foregroundStyle(theme.warning)
-                }
-            } header: {
-                RetroSectionHeader("Shortcut")
-            }
 
-            RetroSection("Behaviour") {
-                DescribedToggle(
-                    title: "Rewrites the text",
-                    detail: "Returns only the new text, so it can replace your selection. "
-                        + "Turn off for explanations and summaries.",
-                    isOn: $preset.transformsText)
-                Picker("When it finishes", selection: $preset.delivery) {
-                    ForEach(Preset.Delivery.allCases) { Text($0.title).tag($0) }
+                SettingsSection("Global shortcut") {
+                    VStack(alignment: .leading, spacing: 8) {
+                        SettingsRow(
+                            "Run from any app",
+                            caption: "Select text anywhere and press it. No panel opens if the result replaces the selection directly."
+                        ) {
+                            HStack(spacing: 4) {
+                                HotKeyRecorder(chord: preset.hotKey, hotKeys: hotKeys) { chord in
+                                    if let owner = takenShortcuts[chord] {
+                                        shortcutClash = "\(chord.displayString) is already used by \(owner)."
+                                    } else {
+                                        shortcutClash = nil
+                                        preset.hotKey = chord
+                                    }
+                                }
+                                if preset.hotKey != nil {
+                                    Button {
+                                        preset.hotKey = nil
+                                        shortcutClash = nil
+                                    } label: {
+                                        Image(systemName: "xmark.circle.fill")
+                                    }
+                                    .buttonStyle(IconButtonStyle(size: 13))
+                                    .help("Remove shortcut")
+                                    .accessibilityLabel("Remove shortcut")
+                                }
+                            }
+                        }
+                        if let shortcutClash {
+                            ErrorLabel(shortcutClash, size: 12)
+                        }
+                    }
                 }
-                .disabled(!preset.transformsText)
-                Toggle("Highlight what changed", isOn: $preset.showsDiff)
+
+                SettingsSection("Behaviour") {
+                    DescribedToggle(
+                        title: "Rewrite the text",
+                        detail: "Returns only the new text, so it can replace your selection. "
+                            + "Turn off for explanations and summaries.",
+                        isOn: $preset.transformsText)
+                    SettingsRow("When it finishes") {
+                        PaperMenu(id: "preset-delivery", accessibilityName: "When it finishes", items: deliveryItems) {
+                            MenuTrigger(title: preset.delivery.title, minWidth: 190)
+                        }
+                        .accessibilityLabel("When it finishes: \(preset.delivery.title)")
+                    }
                     .disabled(!preset.transformsText)
-                Picker("Model", selection: $preset.model) {
-                    Text("Default preset model").tag(ModelChoice?.none)
-                    ForEach(AIBackend.allCases) { backend in
-                        Section(backend.title) {
-                            ForEach(backends.models(for: backend)) { model in
-                                Text(model.name)
-                                    .tag(ModelChoice?.some(ModelChoice(backend: backend, model: model.id)))
-                            }
-                        }
-                    }
+                    .opacity(preset.transformsText ? 1 : 0.55)
+                    DescribedToggle(
+                        title: "Highlight what changed",
+                        detail: "Marks the words the result added or removed.",
+                        isOn: $preset.showsDiff)
+                    .disabled(!preset.transformsText)
+                    .opacity(preset.transformsText ? 1 : 0.55)
+                    ModelPicker(
+                        title: "Model", detail: "Overrides the default preset model in Models",
+                        menuID: "preset-model", choice: $preset.model, defaultTitle: "Default preset model",
+                        backends: backends)
                 }
+            }
+            .padding(.trailing, SettingsLayout.inset)
+            .padding(.bottom, 24)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .onChange(of: preset) { onSave(preset) }
+    }
+
+    private func deliveryItems() -> [PaperMenuItem] {
+        Preset.Delivery.allCases.map { delivery in
+            .action(delivery.title, checked: preset.delivery == delivery, id: delivery.rawValue) {
+                preset.delivery = delivery
             }
         }
-        .formStyle(.grouped)
-        .scrollContentBackground(.hidden)
-        .onChange(of: preset) { onSave(preset) }
+    }
+}
+
+/// The preset's instructions: a multi-line well, with a placeholder while it's empty.
+private struct InstructionsEditor: View {
+    @Binding var text: String
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
+        TextEditor(text: $text)
+            .font(.system(size: 12.5))
+            .foregroundStyle(theme.text)
+            .scrollContentBackground(.hidden)
+            .padding(.horizontal, 4)
+            .padding(.vertical, 6)
+            // Long instructions scroll inside the well, so Behaviour stays in reach below.
+            .frame(minHeight: 170, idealHeight: 240, maxHeight: 360)
+            .background(theme.well, in: shape)
+            .overlay { shape.strokeBorder(theme.chipBorder, lineWidth: 1) }
+            .overlay(alignment: .topLeading) {
+                if text.isEmpty {
+                    Text("Describe what to do with the text.")
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(theme.textSecondary)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 6)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+            .accessibilityLabel("Instructions")
     }
 }
 
@@ -834,30 +911,47 @@ private struct SymbolPicker: View {
         "person.2", "megaphone", "tag"
     ]
 
+    /// "wand.and.sparkles" → "Wand and sparkles", for VoiceOver and tooltips.
+    static func readableName(_ symbol: String) -> String {
+        let words = symbol.replacingOccurrences(of: ".", with: " ")
+        return words.prefix(1).uppercased() + words.dropFirst()
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(32), spacing: 6), count: 8), spacing: 6) {
                 ForEach(Self.symbols, id: \.self) { symbol in
+                    let selected = selection == symbol
+                    let shape = RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
                     Button {
                         selection = symbol
                         onDone()
                     } label: {
                         Image(systemName: symbol)
                             .font(.system(size: 15))
+                            .foregroundStyle(selected ? theme.accent : theme.text)
                             .frame(width: 32, height: 32)
-                            .background(
-                                RoundedRectangle(cornerRadius: 7).fill(
-                                    selection == symbol ? theme.accent.opacity(0.25) : theme.surface))
+                            .background(shape.fill(selected ? theme.surfaceHover : theme.surface))
+                            .overlay {
+                                shape.strokeBorder(
+                                    selected ? theme.accent : theme.border, lineWidth: selected ? 1.5 : 1)
+                            }
+                            .contentShape(shape)
                     }
                     .buttonStyle(.plain)
-                    .help(symbol)
-                    .accessibilityLabel(symbol)
+                    .help(Self.readableName(symbol))
+                    .accessibilityLabel(Self.readableName(symbol))
+                    .accessibilityAddTraits(selected ? .isSelected : [])
                 }
             }
-            HStack {
-                TextField("Other SF Symbol name", text: $custom)
+            HStack(spacing: 8) {
+                TextField("Other SF Symbol name", text: $custom, prompt: Text("Other SF Symbol name"))
+                    .paperField()
+                    .labelsHidden()
+                    .accessibilityLabel("Other SF Symbol name")
                     .onSubmit(applyCustom)
                 Button("Use", action: applyCustom)
+                    .buttonStyle(InkButtonStyle())
                     .disabled(NSImage(systemSymbolName: custom, accessibilityDescription: nil) == nil)
             }
         }
@@ -876,53 +970,86 @@ private struct SymbolPicker: View {
 
 private struct PermissionsPage: View {
     let controller: CometController
+    @State private var screenRecordingAllowed = CGPreflightScreenCaptureAccess()
 
     @Environment(\.theme) private var theme
     var body: some View {
         SettingsForm(page: .permissions) {
-            Section {
-                HStack(alignment: .top, spacing: 12) {
-                    IconTile(symbol: "accessibility", tone: .teal, size: 34)
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            Text("Accessibility").font(.headline)
-                            Spacer()
-                            if controller.accessibilityTrusted {
-                                StatusBadge(text: "Allowed", color: theme.teal)
-                            } else {
-                                StatusBadge(text: "Not allowed", color: theme.warning)
-                            }
+            SettingsSection("Required") {
+                PermissionRow(
+                    symbol: "accessibility", title: "Accessibility",
+                    detail: "Lets Comet 42 read the text you select in other apps and paste results back. "
+                        + "Nothing is read until you press the shortcut.",
+                    status: controller.accessibilityTrusted ? .allowed : .notAllowed(required: true)
+                ) {
+                    if !controller.accessibilityTrusted {
+                        Button("Open Accessibility Settings") {
+                            Permissions.ensureAccessibility()
+                            Permissions.openAccessibilitySettings()
                         }
-                        Text(
-                            "Lets Comet 42 read the text you select in other apps and paste results back. "
-                                + "Nothing is read until you press the shortcut.")
-                            .font(.callout).foregroundStyle(theme.textSecondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                        if !controller.accessibilityTrusted {
-                            Button("Open Accessibility Settings") {
-                                Permissions.ensureAccessibility()
-                                Permissions.openAccessibilitySettings()
-                            }
-                            .padding(.top, 4)
-                        }
+                        .buttonStyle(StampButtonStyle())
+                        .padding(.top, 4)
                     }
                 }
-                .padding(.vertical, 4)
             }
-            Section {
-                HStack(alignment: .top, spacing: 12) {
-                    IconTile(symbol: "doc.on.clipboard", tone: .teal, size: 34)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Clipboard").font(.headline)
-                        Text(
-                            "Comet 42 watches only when the clipboard changes, so it can offer a fresh "
-                                + "screenshot. When it borrows the clipboard to copy or paste, it puts your "
-                                + "content back afterwards.")
-                            .font(.callout).foregroundStyle(theme.textSecondary)
-                            .fixedSize(horizontal: false, vertical: true)
+            SettingsSection("Optional") {
+                PermissionRow(
+                    symbol: "camera.viewfinder", title: "Screen Recording",
+                    detail: "Lets the Capture button take the part of the screen you pick. macOS asks for it "
+                        + "the first time you use Capture. Without it, paste screenshots instead.",
+                    status: screenRecordingAllowed ? .allowed : .notAllowed(required: false)
+                ) {}
+            }
+            SettingsSection("No permission needed") {
+                PermissionRow(
+                    symbol: "doc.on.clipboard", title: "Clipboard",
+                    detail: "Comet 42 watches only when the clipboard changes, so it can offer a fresh "
+                        + "screenshot. When it borrows the clipboard to copy or paste, it puts your "
+                        + "content back afterwards.",
+                    status: nil
+                ) {}
+            }
+        }
+        .onAppear {
+            controller.refreshAccessibilityTrust()
+            screenRecordingAllowed = CGPreflightScreenCaptureAccess()
+        }
+    }
+}
+
+private struct PermissionRow<Actions: View>: View {
+    enum Status: Equatable {
+        case allowed
+        case notAllowed(required: Bool)
+    }
+
+    let symbol: String
+    let title: String
+    let detail: String
+    let status: Status?
+    @ViewBuilder let actions: Actions
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            IconTile(symbol: symbol, tone: .teal, size: 34)
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Text(title).font(.headline).foregroundStyle(theme.text)
+                    Spacer()
+                    switch status {
+                    case .allowed:
+                        StatusBadge(text: "Allowed", color: theme.teal)
+                    case .notAllowed(let required):
+                        StatusBadge(text: "Not allowed", color: required ? theme.warning : theme.textSecondary)
+                    case nil:
+                        EmptyView()
                     }
                 }
-                .padding(.vertical, 4)
+                Text(detail)
+                    .font(.callout).foregroundStyle(theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                actions
             }
         }
     }
@@ -939,46 +1066,55 @@ private struct AboutPage: View {
 
     @Environment(\.theme) private var theme
     var body: some View {
-        VStack(spacing: 14) {
-            Spacer()
-            // The icon rises in front of a striped sun, sitting on the horizon line.
-            ZStack {
-                StripedSun()
-                    .frame(width: 190, height: 190)
-                    .opacity(theme.isDark ? 0.85 : 0.7)
-                    .offset(y: -14)
-                Image(nsImage: NSApp.applicationIconImage)
-                    .resizable()
-                    .frame(width: 112, height: 112)
-                    .shadow(color: .black.opacity(0.35), radius: 10, y: 6)
-            }
-            .frame(height: 170)
-            .accessibilityHidden(true)
-            StripeRule(height: 7).frame(width: 260)
-            Text("Comet 42")
-                .retroTitle(44)
-                .padding(.top, 6)
-            Text("Version \(version)").retroLabel(11).foregroundStyle(theme.teal)
-            Text("Ask about selected text, pasted content or screenshots, using your Claude or Codex CLI.")
-                .multilineTextAlignment(.center)
-                .foregroundStyle(theme.textSecondary)
-                .frame(maxWidth: 380)
-            updateStatus
-            HStack(spacing: 10) {
-                Button("Show Presets File") {
-                    let url = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-                        .appending(path: "Comet/presets.json")
-                    NSWorkspace.shared.activateFileViewerSelecting([url])
+        GeometryReader { proxy in
+            ScrollView {
+                VStack(spacing: 14) {
+                    Spacer(minLength: 0)
+                    hero
+                    Text("Comet 42")
+                        .retroTitle(44)
+                        .padding(.top, 8)
+                    Text("Version \(version)").retroLabel(11).foregroundStyle(theme.teal)
+                    Text("Ask about selected text, pasted content or screenshots, using your Claude or Codex CLI.")
+                        .multilineTextAlignment(.center)
+                        .foregroundStyle(theme.textSecondary)
+                        .frame(maxWidth: 380)
+                    updateStatus
+                        .padding(.top, 4)
+                    Spacer(minLength: 24)
+                    Text("Open source under the GNU AGPL-3.0")
+                        .retroLabel(9.5).foregroundStyle(theme.textSecondary)
                 }
-                .buttonStyle(InkButtonStyle())
+                .padding(.horizontal, SettingsLayout.inset)
+                .padding(.top, 28)
+                .padding(.bottom, 18)
+                .frame(maxWidth: .infinity, minHeight: proxy.size.height)
             }
-            .padding(.top, 6)
-            Spacer()
-            Text("Open source under the GNU AGPL-3.0")
-                .retroLabel(9.5).foregroundStyle(theme.textSecondary)
-                .padding(.bottom, 16)
+            .scrollBounceBehavior(.basedOnSize)
         }
-        .frame(maxWidth: .infinity)
+    }
+
+    /// A striped sun setting behind the horizon, the stripe laid flush under it, and the icon
+    /// standing in front, low over the horizon.
+    private var hero: some View {
+        let sun: CGFloat = 220
+        let risen: CGFloat = 120
+        return ZStack(alignment: .bottom) {
+            VStack(spacing: 0) {
+                StripedSun()
+                    .frame(width: sun, height: sun)
+                    .frame(width: sun, height: risen, alignment: .top)
+                    .clipped()
+                StripeRule(height: 8).frame(width: 320)
+            }
+            Image(nsImage: NSApp.applicationIconImage)
+                .resizable()
+                .interpolation(.high)
+                .frame(width: 96, height: 96)
+                .printShadow(offset: 3)
+                .padding(.bottom, 2)
+        }
+        .accessibilityHidden(true)
     }
 
     @ViewBuilder
@@ -987,8 +1123,7 @@ private struct AboutPage: View {
             HStack(spacing: 8) {
                 switch updates.state {
                 case .checking:
-                    ProgressView().controlSize(.small)
-                    Text("Checking for updates…").foregroundStyle(theme.textSecondary)
+                    LoadingLabel("Checking for updates…")
                 case .upToDate:
                     Label("Comet 42 is up to date", systemImage: "checkmark.circle.fill")
                         .foregroundStyle(theme.teal)
@@ -998,10 +1133,9 @@ private struct AboutPage: View {
                 case .downloading(let version, _):
                     Text("Downloading version \(version)…").foregroundStyle(theme.textSecondary)
                 case .installing(let version):
-                    ProgressView().controlSize(.small)
-                    Text("Installing version \(version). Comet 42 will reopen…").foregroundStyle(theme.textSecondary)
+                    LoadingLabel("Installing version \(version). Comet 42 will reopen…")
                 case .failed(let message, _):
-                    Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(theme.warning)
+                    ErrorLabel(message)
                         .multilineTextAlignment(.leading)
                         .frame(maxWidth: 420)
                 case .idle:

@@ -31,7 +31,7 @@ private struct BlockView: View {
     var body: some View {
         switch block {
         case .heading(let level, let text):
-            // The top two levels carry the sunset; smaller headings stay plain so they still read.
+            // The top two levels print in the title's rust; smaller headings stay in plain ink.
             Text(MarkdownBlock.inline(text))
                 .scaledFont(level <= 1 ? 18 : level == 2 ? 16 : 14, weight: level <= 2 ? .bold : .semibold)
                 .foregroundStyle(level <= 2 ? AnyShapeStyle(theme.title) : AnyShapeStyle(theme.text))
@@ -46,13 +46,10 @@ private struct BlockView: View {
         case .code(let language, let text):
             CodeBlockView(language: language, text: text)
         case .quote(let blocks):
-            HStack(alignment: .top, spacing: 10) {
-                RoundedRectangle(cornerRadius: 1.5)
-                    .fill(theme.accent.opacity(0.7))
-                    .frame(width: 3)
-                BlocksView(blocks: blocks)
-                    .foregroundStyle(theme.textSecondary)
-            }
+            BlocksView(blocks: blocks)
+                .foregroundStyle(theme.textSecondary)
+                .padding(.leading, 13)
+                .overlay(alignment: .leading) { QuoteBar() }
         case .table(let table):
             TableView(table: table)
         case .rule:
@@ -98,16 +95,12 @@ private struct CodeBlockView: View {
                     .retroLabel(9.5)
                     .foregroundStyle(theme.accent)
                 Spacer()
-                Button {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(text, forType: .string)
-                    copied = true
-                } label: {
+                Button(action: copy) {
                     Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc")
-                        .retroLabel(9.5)
-                        .foregroundStyle(theme.teal)
+                        .contentTransition(.symbolEffect(.replace))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(InkButtonStyle(size: 9.5, compact: true))
+                .help("Copy code")
                 .accessibilityLabel(copied ? "Code copied" : "Copy code")
             }
             .padding(.horizontal, 10)
@@ -120,10 +113,24 @@ private struct CodeBlockView: View {
                     .padding(.horizontal, 10)
                     .padding(.bottom, 10)
             }
+            .modifier(EdgeFade())
         }
-        // A terminal well: dark glass with a faint neon edge.
-        .background(theme.well, in: RoundedRectangle(cornerRadius: 8))
-        .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(theme.border, lineWidth: 1) }
+        // A typeset block: an inset well with a ruled edge.
+        .background(theme.well, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+                .strokeBorder(theme.border, lineWidth: 1)
+        }
+    }
+
+    private func copy() {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        copied = true
+        Task {
+            try? await Task.sleep(for: .seconds(1.5))
+            copied = false
+        }
     }
 }
 
@@ -153,8 +160,12 @@ private struct TableView: View {
             }
             .padding(10)
         }
-        .background(theme.surface, in: RoundedRectangle(cornerRadius: 8))
-        .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(theme.border, lineWidth: 1) }
+        .modifier(EdgeFade())
+        .background(theme.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+                .strokeBorder(theme.border, lineWidth: 1)
+        }
     }
 
     private func alignment(_ column: Int) -> HorizontalAlignment {
@@ -167,7 +178,18 @@ private struct TableView: View {
     }
 }
 
-/// Word-level changes inline, so the reader sees what a rewrite touched.
+/// The rule beside quoted text: in an answer's block quotes and under a question's attached text.
+struct QuoteBar: View {
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        Rectangle().fill(theme.accent.opacity(0.7)).frame(width: 3)
+            .accessibilityHidden(true)
+    }
+}
+
+/// Word-level changes inline, so the reader sees what a rewrite touched. Both sides are read as
+/// plain text, so a rewrite that comes back in markdown doesn't show its `**` and `#` as changes.
 struct DiffView: View {
     let original: String
     let modified: String
@@ -181,7 +203,9 @@ struct DiffView: View {
 
     private var attributed: AttributedString {
         var result = AttributedString()
-        for chunk in TextDiffEngine.diff(original: original, modified: modified) {
+        let chunks = TextDiffEngine.diff(
+            original: MarkdownStripper.plain(original), modified: MarkdownStripper.plain(modified))
+        for chunk in chunks {
             switch chunk {
             case .equal(let text):
                 result += AttributedString(text)
@@ -199,5 +223,42 @@ struct DiffView: View {
             }
         }
         return result
+    }
+}
+
+/// Markdown syntax taken out, the words left: headings, emphasis, inline code, list and quote
+/// markers, and links (`[text](url)` keeps the text).
+nonisolated enum MarkdownStripper {
+    private static let lineRules: [(NSRegularExpression, String)] = [
+        // "## Heading" and its optional closing hashes.
+        (#"^[ \t]{0,3}#{1,6}[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$"#, "$1"),
+        // "> quoted"
+        (#"^[ \t]{0,3}>[ \t]?"#, ""),
+        // "- item", "* item", "+ item", "1. item", "1) item", with a task box if there is one.
+        (#"^([ \t]*)(?:[-*+]|\d{1,9}[.)])[ \t]+(?:\[[ xX]\][ \t]+)?"#, "$1"),
+    ].map { (try! NSRegularExpression(pattern: $0.0, options: [.anchorsMatchLines]), $0.1) }
+
+    private static let inlineRules: [(NSRegularExpression, String)] = [
+        // Images and links keep their text.
+        (#"!\[([^\]]*)\]\([^)]*\)"#, "$1"),
+        (#"\[([^\]]+)\]\([^)]*\)"#, "$1"),
+        // Inline code.
+        (#"`([^`\n]+)`"#, "$1"),
+        // Strong, then strikethrough, then emphasis. Underscores inside words (snake_case) and a
+        // lone "*" with spaces round it (2 * 3) are left alone.
+        (#"\*\*(?=\S)(.+?)(?<=\S)\*\*"#, "$1"),
+        (#"(?<![\w_])__(?=\S)(.+?)(?<=\S)__(?![\w_])"#, "$1"),
+        (#"~~(?=\S)(.+?)(?<=\S)~~"#, "$1"),
+        (#"(?<![\w*])\*(?=[^\s*])(.+?)(?<=[^\s*])\*(?![\w*])"#, "$1"),
+        (#"(?<![\w_])_(?=[^\s_])(.+?)(?<=[^\s_])_(?![\w_])"#, "$1"),
+    ].map { (try! NSRegularExpression(pattern: $0.0), $0.1) }
+
+    static func plain(_ markdown: String) -> String {
+        var text = markdown
+        for (rule, template) in lineRules + inlineRules {
+            let range = NSRange(text.startIndex..., in: text)
+            text = rule.stringByReplacingMatches(in: text, range: range, withTemplate: template)
+        }
+        return text
     }
 }

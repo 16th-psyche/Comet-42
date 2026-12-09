@@ -11,11 +11,15 @@ final class HUDState {
     var message = ""
     var tone = Tone.neutral
     var isProgress = false
+    /// The reader's text size, as in the panel.
+    var scale: CGFloat = 1
     @ObservationIgnored var onCancel: (() -> Void)?
 }
 
 /// A small pill near the bottom of the screen: progress for a direct preset, or a short report.
 final class HUDController {
+    /// Reads the reader's text size each time the HUD appears.
+    var textScale: () -> Double = { 1 }
     private let state = HUDState()
     private lazy var panel: NSPanel = makePanel()
     private var hideTask: Task<Void, Never>?
@@ -26,6 +30,7 @@ final class HUDController {
         state.isProgress = true
         state.onCancel = onCancel
         present(autoHide: false)
+        Self.announce(message)
     }
 
     func show(_ message: String, tone: HUDState.Tone = .neutral) {
@@ -33,7 +38,14 @@ final class HUDController {
         state.tone = tone
         state.isProgress = false
         state.onCancel = nil
-        present(autoHide: true, seconds: tone == .danger ? 4 : 1.6)
+        // Errors stay long enough to read a sentence or two.
+        present(autoHide: true, seconds: tone == .danger ? 4 + Double(message.count) / 25 : 1.6)
+        Self.announce(message)
+    }
+
+    /// VoiceOver users can't see the slip appear, so it is said out loud.
+    private static func announce(_ message: String) {
+        AccessibilityNotification.Announcement(message).post()
     }
 
     func hide() {
@@ -43,6 +55,8 @@ final class HUDController {
 
     private func present(autoHide: Bool, seconds: Double = 1.6) {
         hideTask?.cancel()
+        state.scale = CGFloat(textScale())
+        panel.contentView?.layoutSubtreeIfNeeded()
         let size = panel.contentView?.fittingSize ?? NSSize(width: 260, height: 44)
         let screen = NSScreen.main ?? NSScreen.screens.first
         if let frame = screen?.visibleFrame {
@@ -68,7 +82,8 @@ final class HUDController {
         panel.level = .statusBar
         panel.backgroundColor = .clear
         panel.isOpaque = false
-        panel.hasShadow = true
+        // The slip draws its own hard print shadow; a soft window shadow would double it.
+        panel.hasShadow = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
         let host = NSHostingView(rootView: HUDView(state: state).themed())
         host.sizingOptions = [.intrinsicContentSize]
@@ -82,21 +97,22 @@ private struct HUDView: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        let accent = state.tone == .danger ? theme.warning : theme.teal
         HStack(spacing: 10) {
             if state.isProgress {
-                ProgressView().controlSize(.small)
+                InkSpinner(size: 13)
             } else {
                 Image(
                     systemName: state.tone == .danger
                         ? "exclamationmark.triangle.fill" : "checkmark.circle.fill"
                 )
-                .foregroundStyle(accent)
+                .scaledFont(13, weight: .semibold)
+                .foregroundStyle(state.tone == .danger ? theme.warning : theme.teal)
+                .accessibilityHidden(true)
             }
             Text(state.message)
-                .font(.system(size: 13, weight: .medium))
+                .scaledFont(13, weight: .medium)
                 .foregroundStyle(theme.text)
-                .lineLimit(3)
+                .lineLimit(state.tone == .danger ? nil : 3)
                 .frame(maxWidth: 420, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
             if state.isProgress, let onCancel = state.onCancel {
@@ -112,13 +128,14 @@ private struct HUDView: View {
                 theme.background
                 PaperGrain()
             }
-            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
         }
         .overlay {
-            RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(
+            RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(
                 theme.highContrast ? theme.accent : theme.edge, lineWidth: theme.highContrast ? 1.5 : 1)
         }
         .printShadow(offset: 3)
         .padding(10)
+        .environment(\.uiScale, state.scale)
     }
 }

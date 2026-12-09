@@ -5,7 +5,9 @@ import SwiftUI
 /// Charcoal paper in Dark mode, cream paper in Light mode. Every surface takes its colours from
 /// here, never from raw colour literals, so both papers and Increase Contrast stay consistent.
 ///
-/// Every text colour clears WCAG AA (4.5:1) against both paper stops and `surface`.
+/// Every text ink clears WCAG AA (4.5:1) on both paper stops, `surface`, `surfaceHover`, `floor`
+/// and `well`, with the paper grain and vignette counted, in both papers and in high contrast.
+/// Check any new pair before using it.
 struct Theme {
     let isDark: Bool
     let highContrast: Bool
@@ -15,22 +17,25 @@ struct Theme {
     var paperTop: Color { isDark ? Color(hex: 0x1B1916) : Color(hex: 0xF2EAD8) }
     var paperBottom: Color { isDark ? Color(hex: 0x221F1A) : Color(hex: 0xEAE0CA) }
     /// A solid stand-in for the paper, for window backgrounds AppKit draws.
-    var base: Color { isDark ? Color(hex: 0x1E1C18) : Color(hex: 0xEEE5D1) }
+    var base: Color { Color(hex: isDark ? Self.baseHex.dark : Self.baseHex.light) }
+    static let baseHex = (dark: UInt32(0x1E1C18), light: UInt32(0xEEE5D1))
 
     // MARK: Ink
 
     var text: Color { isDark ? Color(hex: 0xECE2CC) : Color(hex: 0x2A241C) }
     var textSecondary: Color {
         if highContrast { return text.opacity(0.85) }
-        return isDark ? Color(hex: 0xA89E8A) : Color(hex: 0x625846)
+        return isDark ? Color(hex: 0xA89E8A) : Color(hex: 0x544B3B)
     }
 
     /// The main accent: a faded rust, the colour of the one action a screen most wants.
-    var accent: Color { isDark ? Color(hex: 0xE4744A) : Color(hex: 0xA3421E) }
+    var accent: Color { isDark ? Color(hex: 0xF08A62) : Color(hex: 0x80300F) }
     /// The second ink: a weathered teal, for context, attachments and the model.
-    var teal: Color { isDark ? Color(hex: 0x6AA9A1) : Color(hex: 0x285F5B) }
+    var teal: Color { isDark ? Color(hex: 0x7DB8B0) : Color(hex: 0x1F504C) }
     /// Highlights and warnings: mustard.
-    var mustard: Color { isDark ? Color(hex: 0xD9AE4A) : Color(hex: 0x7A5610) }
+    var mustard: Color { isDark ? Color(hex: 0xD9AE4A) : Color(hex: 0x654509) }
+    /// Mustard as a fill (icon tiles), brighter than the text ink; never carries text.
+    var mustardFill: Color { isDark ? Color(hex: 0xD9AE4A) : Color(hex: 0xC9962E) }
     var warning: Color { mustard }
 
     /// Titles: solid rust.
@@ -38,9 +43,11 @@ struct Theme {
 
     // MARK: Surfaces
 
-    /// Chips, cards and wells: a slightly different sheet laid on the paper.
-    var surface: Color { text.opacity(highContrast ? 0.14 : 0.06) }
-    var surfaceHover: Color { accent.opacity(highContrast ? 0.28 : 0.14) }
+    /// Chips, cards and wells: a slightly different sheet laid on the paper. High contrast keeps
+    /// these fills light and strengthens the outlines instead: a thicker fill would only take
+    /// contrast away from the inks printed on it.
+    var surface: Color { text.opacity(0.06) }
+    var surfaceHover: Color { accent.opacity(0.14) }
     /// The footer's band, a shade deeper than the panel.
     var floor: Color { isDark ? Color.black.opacity(0.22) : Color(hex: 0x2A241C).opacity(0.05) }
     /// Dividers and outlines.
@@ -52,12 +59,24 @@ struct Theme {
     var well: Color { isDark ? Color.black.opacity(0.28) : Color(hex: 0x2A241C).opacity(0.07) }
     /// The ink of hard offset shadows under stamps and tags.
     var shadowInk: Color { isDark ? Color.black.opacity(0.7) : Color(hex: 0x2A241C).opacity(0.85) }
+    /// The paper's vignette, darkest at the corners.
+    var vignetteInk: Color { isDark ? Color.black.opacity(0.28) : Color(hex: 0x5A4426).opacity(0.10) }
+    /// The focus ring for keyboard navigation.
+    var focusRing: Color { highContrast ? text : accent }
 
     /// Text drawn on the rust stamp.
     var onAccent: Color { isDark ? Color(hex: 0x1B1916) : Color(hex: 0xF6EEDD) }
 
     /// Grain, halftone and hard offset shadows; all off for Increase Contrast.
     var printEffects: Bool { !highContrast }
+
+    /// Corner radii, so every chip, card and well draws the same shape.
+    enum Radius {
+        /// Buttons, tags, chips, menu rows and list selection.
+        static let control: CGFloat = 4
+        /// Cards, wells, code blocks, thumbnails and pop-ups.
+        static let card: CGFloat = 6
+    }
 
     // MARK: Fills
 
@@ -85,7 +104,7 @@ extension Theme {
     /// bar), following the window's own appearance.
     static let windowBackground = NSColor(name: "CometWindowBackground") { appearance in
         let dark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        let hex: UInt32 = dark ? 0x1E1C18 : 0xEEE5D1
+        let hex: UInt32 = dark ? Theme.baseHex.dark : Theme.baseHex.light
         return NSColor(
             srgbRed: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255,
             blue: CGFloat(hex & 0xFF) / 255, alpha: 1)

@@ -13,6 +13,9 @@ struct OnboardingView: View {
         case tools
         case permission
         case shortcut
+
+        /// The steps after the welcome page, numbered 1–3 in their headers and the footer dots.
+        static let numbered: [Step] = [.tools, .permission, .shortcut]
     }
 
     @State private var step = Step.welcome
@@ -27,19 +30,29 @@ struct OnboardingView: View {
     var body: some View {
         VStack(spacing: 0) {
             if step == .welcome {
-                welcome.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            } else {
-                Group {
-                    switch step {
-                    case .welcome: EmptyView()
-                    case .tools: tools
-                    case .permission: permission
-                    case .shortcut: shortcut
-                    }
+                ScrollView {
+                    welcome.frame(maxWidth: .infinity, alignment: .top)
                 }
+                .scrollBounceBehavior(.basedOnSize)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                .padding(.horizontal, 36)
-                .padding(.top, 44)
+            } else {
+                // A tall step scrolls rather than running under the footer.
+                ScrollView {
+                    Group {
+                        switch step {
+                        case .welcome: EmptyView()
+                        case .tools: tools
+                        case .permission: permission
+                        case .shortcut: shortcut
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
+                    .padding(.horizontal, 36)
+                    .padding(.top, 44)
+                    .padding(.bottom, 20)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
             Rectangle().fill(theme.border).frame(height: 1)
             footer
@@ -55,7 +68,7 @@ struct OnboardingView: View {
 
     private var welcome: some View {
         VStack(spacing: 14) {
-            // The hero: a comet over a striped sun and a neon grid floor.
+            // The hero: a comet over a striped sun setting into a halftone field.
             ZStack(alignment: .topLeading) {
                 RetroBackground(kind: .scene)
                 CometMark(size: 64)
@@ -88,22 +101,29 @@ struct OnboardingView: View {
             detail: "Comet 42 uses the Claude or Codex command-line tool you sign in to. It never asks for an API key. You need at least one showing Ready."
         ) {
             VStack(spacing: 10) {
-                ForEach(AIBackend.allCases) { backend in
-                    ToolCard(backend: backend, status: controller.backends.status(backend))
-                        .padding(12)
-                        .background(theme.surface, in: RoundedRectangle(cornerRadius: 10))
-                        .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(theme.border, lineWidth: 1) }
+                SettingsCard {
+                    ForEach(AIBackend.allCases) { backend in
+                        ToolCard(backend: backend, status: controller.backends.status(backend))
+                    }
                 }
                 HStack {
                     Spacer()
-                    Button {
-                        controller.backends.refresh()
-                    } label: {
-                        Label("Check Again", systemImage: "arrow.clockwise")
+                    // The main action here until a tool is ready; then Continue takes the stamp.
+                    if anyToolReady {
+                        checkAgain.buttonStyle(InkButtonStyle())
+                    } else {
+                        checkAgain.buttonStyle(StampButtonStyle())
                     }
-                    .buttonStyle(InkButtonStyle())
                 }
             }
+        }
+    }
+
+    private var checkAgain: some View {
+        Button {
+            controller.backends.refresh()
+        } label: {
+            Label("Check Again", systemImage: "arrow.clockwise")
         }
     }
 
@@ -120,7 +140,7 @@ struct OnboardingView: View {
                     if controller.accessibilityTrusted {
                         StatusBadge(text: "Allowed", color: theme.teal)
                     } else {
-                        StatusBadge(text: "Not allowed yet", color: theme.warning)
+                        StatusBadge(text: "Not allowed", color: theme.warning)
                     }
                 }
                 if !controller.accessibilityTrusted {
@@ -148,7 +168,7 @@ struct OnboardingView: View {
         @Bindable var settings = settings
         return StepLayout(
             number: 3, title: "Pick your shortcut",
-            detail: "Press it in any app to open Comet 42. Choose one that no other app uses. Raycast, ChatGPT and Spotlight alternatives often take ⌥Space."
+            detail: "Press it in any app to open Comet 42. Other apps, such as Raycast, ChatGPT and Spotlight alternatives, often use ⌥Space too. If yours clashes, pick another shortcut."
         ) {
             VStack(alignment: .leading, spacing: 16) {
                 HStack {
@@ -160,23 +180,20 @@ struct OnboardingView: View {
                     }
                 }
                 if hotKeyFailed {
-                    Label("Another app already uses that shortcut. Pick a different one.",
-                          systemImage: "exclamationmark.triangle.fill")
-                        .font(.callout).foregroundStyle(theme.warning)
+                    ErrorLabel("Another app already uses that shortcut. Pick a different one.", size: 12)
                 }
                 Rectangle().fill(theme.border).frame(height: 1)
-                Toggle(isOn: $launchesAtLogin) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Open Comet 42 when you log in")
-                        Text("So the shortcut always works.").font(.caption).foregroundStyle(theme.textSecondary)
-                    }
-                }
+                // The same switch and wording as Settings → General.
+                DescribedToggle(
+                    title: "Open at login",
+                    detail: "Starts Comet 42 in the menu bar when you log in, so the shortcut always works.",
+                    isOn: $launchesAtLogin)
                 .onChange(of: launchesAtLogin) {
                     loginError = LaunchAtLogin.set(launchesAtLogin)
                     if loginError != nil { launchesAtLogin = LaunchAtLogin.isEnabled }
                 }
                 if let loginError {
-                    Text(loginError).font(.caption).foregroundStyle(theme.warning)
+                    ErrorLabel(loginError, size: 12)
                 }
             }
         }
@@ -186,18 +203,21 @@ struct OnboardingView: View {
 
     private var footer: some View {
         HStack {
-            HStack(spacing: 6) {
-                ForEach(Step.allCases, id: \.rawValue) { item in
-                    if item == step {
-                        Capsule().fill(theme.accent).frame(width: 20, height: 7)
-                    } else {
-                        Circle().strokeBorder(theme.textSecondary.opacity(0.7), lineWidth: 1)
-                            .frame(width: 7, height: 7)
+            // One dot per numbered step; the welcome page comes before them.
+            if step != .welcome {
+                HStack(spacing: 6) {
+                    ForEach(Step.numbered, id: \.rawValue) { item in
+                        if item == step {
+                            Capsule().fill(theme.accent).frame(width: 20, height: 7)
+                        } else {
+                            Circle().strokeBorder(theme.textSecondary, lineWidth: 1)
+                                .frame(width: 7, height: 7)
+                        }
                     }
                 }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Step \(step.rawValue) of \(Step.numbered.count)")
             }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Page \(step.rawValue + 1) of \(Step.allCases.count)")
             Spacer()
             if step != .welcome {
                 Button("Back") { move(-1) }
@@ -209,10 +229,14 @@ struct OnboardingView: View {
                 Button("Try It Now") { onFinish(true) }
                     .buttonStyle(StampButtonStyle())
                     .keyboardShortcut(.defaultAction)
-            } else {
+            } else if nextIsMainAction {
                 Button(nextTitle) { move(1) }
                     .buttonStyle(StampButtonStyle())
                     .keyboardShortcut(.defaultAction)
+            } else {
+                // "Later" and "Continue Anyway" skip ahead; the stamp stays on the step's own action.
+                Button(nextTitle) { move(1) }
+                    .buttonStyle(InkButtonStyle())
             }
         }
         .padding(.horizontal, 24)
@@ -226,6 +250,14 @@ struct OnboardingView: View {
         case .tools: return anyToolReady ? "Continue" : "Continue Anyway"
         case .permission: return controller.accessibilityTrusted ? "Continue" : "Later"
         case .shortcut: return "Done"
+        }
+    }
+
+    private var nextIsMainAction: Bool {
+        switch step {
+        case .tools: return anyToolReady
+        case .permission: return controller.accessibilityTrusted
+        case .welcome, .shortcut: return true
         }
     }
 

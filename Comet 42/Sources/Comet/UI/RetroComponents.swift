@@ -57,7 +57,7 @@ struct RetroBackground: View {
                     }
                 }
             }
-            if theme.printEffects { PaperGrain() }
+            PaperGrain()
         }
         .accessibilityHidden(true)
     }
@@ -68,20 +68,22 @@ struct PaperGrain: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        ZStack {
-            if let tile = PaperTexture.tile {
-                Image(nsImage: tile)
-                    .resizable(resizingMode: .tile)
-                    .opacity(theme.isDark ? 0.10 : 0.16)
-                    .blendMode(theme.isDark ? .screen : .multiply)
+        // Increase Contrast prints on smooth paper.
+        if theme.printEffects {
+            ZStack {
+                if let tile = PaperTexture.tile {
+                    Image(nsImage: tile)
+                        .resizable(resizingMode: .tile)
+                        .opacity(theme.isDark ? 0.10 : 0.08)
+                        .blendMode(theme.isDark ? .screen : .multiply)
+                }
+                // A soft vignette, as if the sheet were lit from the middle.
+                RadialGradient(
+                    colors: [.clear, theme.vignetteInk], center: .center, startRadius: 120, endRadius: 900)
             }
-            // A soft vignette, as if the sheet were lit from the middle.
-            RadialGradient(
-                colors: [.clear, (theme.isDark ? Color.black : Color(hex: 0x5A4426)).opacity(theme.isDark ? 0.28 : 0.10)],
-                center: .center, startRadius: 120, endRadius: 900)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
         }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
     }
 }
 
@@ -125,6 +127,8 @@ struct HalftoneField: View {
         Canvas { context, size in
             let rows = Int(size.height / spacing) + 1
             let columns = Int(size.width / spacing) + 1
+            // Every dot goes into one path, filled once: thousands of separate fills are slow.
+            var dots = Path()
             for row in 0...rows {
                 let y = CGFloat(row) * spacing
                 let t = size.height > 0 ? y / size.height : 0
@@ -134,11 +138,10 @@ struct HalftoneField: View {
                 let shift = row.isMultiple(of: 2) ? 0 : spacing / 2
                 for column in 0...columns {
                     let x = CGFloat(column) * spacing + shift
-                    context.fill(
-                        Path(ellipseIn: CGRect(x: x - radius, y: y - radius, width: radius * 2, height: radius * 2)),
-                        with: .color(color))
+                    dots.addEllipse(in: CGRect(x: x - radius, y: y - radius, width: radius * 2, height: radius * 2))
                 }
             }
+            context.fill(dots, with: .color(color))
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
@@ -203,12 +206,13 @@ struct StripeRule: View {
 private struct RetroLabel: ViewModifier {
     let size: CGFloat
     let weight: Font.Weight
+    @Environment(\.uiScale) private var scale
 
     func body(content: Content) -> some View {
         content
             .scaledFont(named: Self.face(for: weight), size)
             .textCase(.uppercase)
-            .tracking(size * 0.04)
+            .tracking(size * scale * 0.04)
     }
 
     /// The regular-width cut, Semibold at most: at label sizes the condensed and bold cuts clog
@@ -224,12 +228,13 @@ private struct RetroLabel: ViewModifier {
 private struct RetroTitle: ViewModifier {
     let size: CGFloat
     @Environment(\.theme) private var theme
+    @Environment(\.uiScale) private var scale
 
     func body(content: Content) -> some View {
         content
             .scaledFont(named: "Futura-CondensedExtraBold", size)
             .textCase(.uppercase)
-            .tracking(size * 0.05)
+            .tracking(size * scale * 0.05)
             .foregroundStyle(theme.title)
     }
 }
@@ -259,9 +264,15 @@ private struct PrintShadow: ViewModifier {
     let enabled: Bool
     @Environment(\.theme) private var theme
 
+    @ViewBuilder
     func body(content: Content) -> some View {
-        let on = enabled && theme.printEffects
-        content.shadow(color: on ? (color ?? theme.shadowInk) : .clear, radius: 0, x: on ? offset : 0, y: on ? offset : 0)
+        if enabled && theme.printEffects {
+            // Flatten first: without the compositing group SwiftUI shadows every child on its
+            // own, so a tile's glyph or a slip's text would cast its own smudged copy.
+            content.compositingGroup().shadow(color: color ?? theme.shadowInk, radius: 0, x: offset, y: offset)
+        } else {
+            content
+        }
     }
 }
 
@@ -315,23 +326,23 @@ struct StampButtonStyle: ButtonStyle {
 
         var body: some View {
             let pressed = configuration.isPressed
-            let lift: CGFloat = pressed ? 0.5 : (hovering ? 3 : 2)
+            let lift: CGFloat = pressed ? 0.5 : (hovering && isEnabled ? 3 : 2)
             configuration.label
                 .retroLabel(size, weight: .bold)
                 .foregroundStyle(theme.onAccent)
                 .padding(.horizontal, compact ? 8 : 12)
                 .padding(.vertical, compact ? 4 : 6)
-                .background(theme.accent, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                .background(theme.accent, in: RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous))
                 .overlay {
-                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
                         .strokeBorder(theme.highContrast ? theme.text : theme.shadowInk.opacity(0.5), lineWidth: theme.highContrast ? 1.5 : 1)
                 }
                 .offset(x: 2 - lift, y: 2 - lift)
-                .background(OffsetBlock(offset: 2, radius: 4))
+                .background(OffsetBlock(offset: 2, radius: Theme.Radius.control))
                 .opacity(isEnabled ? 1 : 0.45)
-                .contentShape(RoundedRectangle(cornerRadius: 4))
+                .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.control))
                 .onHover { hovering = $0 }
-                .animation(.easeOut(duration: 0.08), value: pressed)
+                .animation(.easeOut(duration: 0.08), value: lift)
         }
     }
 }
@@ -360,42 +371,60 @@ struct InkButtonStyle: ButtonStyle {
                 .foregroundStyle(theme.text)
                 .padding(.horizontal, compact ? 8 : 11)
                 .padding(.vertical, compact ? 4 : 5)
-                .background(
-                    configuration.isPressed ? theme.surfaceHover : theme.paperTop,
-                    in: RoundedRectangle(cornerRadius: 4, style: .continuous)
-                )
+                // Pressed: an accent wash over the paper, never see-through to what's behind.
+                .background {
+                    RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
+                        .fill(theme.paperTop)
+                        .overlay {
+                            if configuration.isPressed {
+                                RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
+                                    .fill(theme.surfaceHover)
+                            }
+                        }
+                }
                 .overlay {
-                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
                         .strokeBorder(theme.text.opacity(theme.highContrast ? 1 : 0.55), lineWidth: 1.25)
                 }
                 .offset(x: raised ? -1 : 0, y: raised ? -1 : 0)
-                .background(OffsetBlock(offset: raised ? 1.5 : 0, radius: 4))
+                .background(OffsetBlock(offset: raised ? 1.5 : 0, radius: Theme.Radius.control))
                 .opacity(isEnabled ? 1 : 0.45)
-                .contentShape(RoundedRectangle(cornerRadius: 4))
+                .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.control))
                 .onHover { hovering = $0 }
+                .animation(.easeOut(duration: 0.08), value: raised)
         }
     }
 }
 
 /// Presets and attachments: paper tags that lift onto a shadow under the pointer.
 struct TagChipStyle: ButtonStyle {
+    /// A dashed outline: an offer, such as an image that could be attached, not a thing in hand.
+    var dashed = false
+
     func makeBody(configuration: Configuration) -> some View {
-        TagChip(configuration: configuration)
+        TagChip(configuration: configuration, dashed: dashed)
     }
+
+    /// The padding every tag shares, so preset chips and attachment chips line up.
+    static let padding = EdgeInsets(top: 6, leading: 10, bottom: 6, trailing: 10)
 
     private struct TagChip: View {
         let configuration: Configuration
+        let dashed: Bool
         @Environment(\.isEnabled) private var isEnabled
         @State private var hovering = false
 
         var body: some View {
+            let lifted = hovering && isEnabled && !configuration.isPressed
             configuration.label
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(TagBackground(highlighted: hovering && isEnabled, pressed: configuration.isPressed))
+                .padding(TagChipStyle.padding)
+                .background(
+                    TagBackground(highlighted: hovering && isEnabled, pressed: configuration.isPressed, dashed: dashed))
+                .offset(x: lifted ? -1 : 0, y: lifted ? -1 : 0)
                 .opacity(isEnabled ? 1 : 0.45)
-                .contentShape(RoundedRectangle(cornerRadius: 4))
+                .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.control))
                 .onHover { hovering = $0 }
+                .animation(.easeOut(duration: 0.08), value: lifted)
         }
     }
 }
@@ -404,20 +433,20 @@ struct TagChipStyle: ButtonStyle {
 struct TagBackground: View {
     var highlighted = false
     var pressed = false
+    var dashed = false
     @Environment(\.theme) private var theme
 
     var body: some View {
-        RoundedRectangle(cornerRadius: 4, style: .continuous)
-            .fill(pressed ? theme.surfaceHover : theme.paperTop)
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
+        shape
+            .fill(theme.paperTop)
+            .overlay { shape.fill(highlighted || pressed ? theme.surfaceHover : theme.surface) }
             .overlay {
-                RoundedRectangle(cornerRadius: 4, style: .continuous)
-                    .fill(highlighted ? theme.surfaceHover : theme.surface)
+                shape.strokeBorder(
+                    highlighted ? theme.accent : theme.chipBorder,
+                    style: StrokeStyle(lineWidth: 1, dash: dashed && !highlighted ? [3, 2] : []))
             }
-            .overlay {
-                RoundedRectangle(cornerRadius: 4, style: .continuous)
-                    .strokeBorder(highlighted ? theme.accent : theme.chipBorder, lineWidth: 1)
-            }
-            .background(OffsetBlock(offset: highlighted && !pressed ? 2 : 0, radius: 4))
+            .background(OffsetBlock(offset: highlighted && !pressed ? 2 : 0, radius: Theme.Radius.control))
     }
 }
 
@@ -441,10 +470,10 @@ private struct RetroRowSelection: ViewModifier {
             .foregroundStyle(theme.text)
             .background {
                 if selected {
-                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
                         .fill(theme.surfaceHover)
                         .overlay {
-                            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
                                 .strokeBorder(theme.accent.opacity(theme.highContrast ? 1 : 0.45), lineWidth: 1)
                         }
                         .overlay(alignment: .leading) {
@@ -473,6 +502,248 @@ private struct TableHighlightRemover: NSViewRepresentable {
             while let current = view, !(current is NSTableView) { view = current.superview }
             if let table = view as? NSTableView, table.selectionHighlightStyle != .none {
                 table.selectionHighlightStyle = .none
+            }
+        }
+    }
+}
+
+// MARK: - Icon buttons
+
+/// Small icon-only buttons (close, pin, attach, remove): an ink glyph that sits on a faint rust
+/// wash under the pointer, with at least a 24pt square to hit. Give each one an
+/// `.accessibilityLabel` and a `.help`.
+struct IconButtonStyle: ButtonStyle {
+    var size: CGFloat = 13
+    var weight: Font.Weight = .medium
+    /// The smallest side of the square that takes clicks and draws the hover wash.
+    var hitSize: CGFloat = 24
+
+    func makeBody(configuration: Configuration) -> some View {
+        IconButton(configuration: configuration, size: size, weight: weight, hitSize: hitSize)
+    }
+
+    private struct IconButton: View {
+        let configuration: Configuration
+        let size: CGFloat
+        let weight: Font.Weight
+        let hitSize: CGFloat
+        @Environment(\.theme) private var theme
+        @Environment(\.isEnabled) private var isEnabled
+        @Environment(\.uiScale) private var scale
+        @State private var hovering = false
+
+        var body: some View {
+            let lit = hovering && isEnabled
+            configuration.label
+                .scaledFont(size, weight: weight)
+                .foregroundStyle(lit ? theme.text : theme.textSecondary)
+                .frame(minWidth: hitSize * scale, minHeight: hitSize * scale)
+                .background {
+                    RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
+                        .fill(lit ? theme.surfaceHover : .clear)
+                }
+                .opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1) : 0.45)
+                .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.control))
+                .onHover { hovering = $0 }
+                .animation(.easeOut(duration: 0.08), value: lit)
+        }
+    }
+}
+
+// MARK: - Status
+
+/// A spinner printed in teal: an arc that turns. Still under Reduce Motion.
+struct InkSpinner: View {
+    var size: CGFloat = 12
+    @Environment(\.theme) private var theme
+    @Environment(\.uiScale) private var scale
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var turning = false
+
+    var body: some View {
+        let side = size * scale
+        Circle()
+            .trim(from: 0.08, to: 0.78)
+            .stroke(theme.teal, style: StrokeStyle(lineWidth: max(1.5, side / 7), lineCap: .round))
+            .frame(width: side, height: side)
+            .rotationEffect(.degrees(turning ? 360 : 0))
+            .onAppear {
+                guard !reduceMotion else { return }
+                withAnimation(.linear(duration: 0.9).repeatForever(autoreverses: false)) { turning = true }
+            }
+            .accessibilityHidden(true)
+    }
+}
+
+/// Work in progress: "Reading selection…", "Thinking…". One look everywhere.
+struct LoadingLabel: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        HStack(spacing: 8) {
+            InkSpinner()
+            Text(text).retroLabel(10.5).foregroundStyle(theme.textSecondary)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(text)
+    }
+}
+
+/// Something went wrong: a mustard warning mark and the message in plain type, so it reads as
+/// a sentence. One look everywhere.
+struct ErrorLabel: View {
+    let text: String
+    var size: CGFloat = 12.5
+    init(_ text: String, size: CGFloat = 12.5) {
+        self.text = text
+        self.size = size
+    }
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 7) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .scaledFont(size - 1, weight: .semibold)
+                .foregroundStyle(theme.warning)
+                .accessibilityHidden(true)
+            Text(text)
+                .scaledFont(size)
+                .foregroundStyle(theme.text)
+                .fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: - Fields
+
+extension View {
+    /// A text field printed as a typeset well: plain field, inked outline.
+    func paperField() -> some View { modifier(PaperField()) }
+}
+
+private struct PaperField: ViewModifier {
+    @Environment(\.theme) private var theme
+
+    func body(content: Content) -> some View {
+        content
+            .textFieldStyle(.plain)
+            .foregroundStyle(theme.text)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .background(theme.well, in: RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
+                    .strokeBorder(theme.chipBorder, lineWidth: 1)
+            }
+    }
+}
+
+// MARK: - Pop-overs
+
+extension View {
+    /// A pop-over printed on the app's paper instead of the system glass. Use it for every
+    /// pop-over: it carries the theme and the reader's text size into the pop-over, which has
+    /// an environment of its own.
+    func paperPopover<PopoverContent: View>(
+        isPresented: Binding<Bool>, arrowEdge: Edge = .bottom,
+        @ViewBuilder content: @escaping () -> PopoverContent
+    ) -> some View {
+        modifier(PaperPopoverPresenter(isPresented: isPresented, arrowEdge: arrowEdge, popover: content))
+    }
+}
+
+private struct PaperPopoverPresenter<PopoverContent: View>: ViewModifier {
+    @Binding var isPresented: Bool
+    let arrowEdge: Edge
+    let popover: () -> PopoverContent
+    @Environment(\.theme) private var theme
+    @Environment(\.uiScale) private var scale
+
+    func body(content: Content) -> some View {
+        content.popover(isPresented: $isPresented, arrowEdge: arrowEdge) {
+            popover()
+                .modifier(PaperSheet())
+                .environment(\.theme, theme)
+                .environment(\.uiScale, scale)
+                .tint(theme.accent)
+        }
+    }
+}
+
+private struct PaperSheet: ViewModifier {
+    @Environment(\.theme) private var theme
+
+    func body(content: Content) -> some View {
+        content
+            .foregroundStyle(theme.text)
+            .background {
+                ZStack {
+                    theme.background
+                    PaperGrain()
+                }
+                // Past the pop-over's edges, under its arrow too.
+                .padding(-20)
+            }
+            .background(PlainPopover(isDark: theme.isDark))
+    }
+}
+
+/// Takes the frosted glass out of the pop-over that hosts this view. A pop-over is vibrant by
+/// default, which washes every colour inside it towards grey; with a plain appearance and its
+/// glass hidden, the paper and inks print as they do in the panel.
+struct PlainPopover: NSViewRepresentable {
+    let isDark: Bool
+
+    func makeNSView(context: Context) -> Fixer { Fixer(isDark: isDark) }
+
+    func updateNSView(_ nsView: Fixer, context: Context) {
+        if nsView.isDark != isDark {
+            nsView.isDark = isDark
+            nsView.apply()
+        }
+    }
+
+    final class Fixer: NSView {
+        var isDark: Bool
+
+        init(isDark: Bool) {
+            self.isDark = isDark
+            super.init(frame: .zero)
+        }
+
+        required init?(coder: NSCoder) { nil }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            apply()
+            // AppKit can finish building the pop-over's frame after this view arrives.
+            DispatchQueue.main.async { [weak self] in self?.apply() }
+        }
+
+        func apply() {
+            guard let window else { return }
+            window.appearance = NSAppearance(named: isDark ? .darkAqua : .aqua)
+            guard let frame = window.contentView?.superview else { return }
+            Self.hideGlass(in: frame)
+        }
+
+        /// The glass views AppKit may put behind a pop-over: the vibrant material, and the
+        /// newer glass effect where the system has it.
+        private static let glassClasses: [AnyClass] =
+            [NSVisualEffectView.self] + (NSClassFromString("NSGlassEffectView").map { [$0] } ?? [])
+
+        private static func hideGlass(in view: NSView) {
+            for child in view.subviews {
+                if glassClasses.contains(where: { child.isKind(of: $0) }) {
+                    (child as? NSVisualEffectView)?.state = .inactive
+                    child.isHidden = true
+                } else {
+                    hideGlass(in: child)
+                }
             }
         }
     }

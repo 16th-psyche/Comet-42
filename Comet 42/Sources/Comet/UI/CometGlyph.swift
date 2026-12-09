@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The comet mark: a round head flying to the upper right, a tapered tail and two streaks.
 nonisolated struct CometGlyph: Shape {
-    /// Cuts synthwave sun slices across the lower half of the head; too fine for the menu bar.
+    /// Cuts the poster sun's stripes across the lower half of the head; too fine for the menu bar.
     var striped = false
 
     func path(in rect: CGRect) -> Path {

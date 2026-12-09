@@ -241,11 +241,22 @@ final class PresetStore {
         save()
     }
 
+    /// The presets file, written out first if it doesn't exist yet: until the reader changes
+    /// something, the built-ins live only in memory.
+    func fileWritingIfMissing() -> URL {
+        if !FileManager.default.fileExists(atPath: file.path) { write() }
+        return file
+    }
+
     private func save() {
+        write()
+        onChange()
+    }
+
+    private func write() {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         guard let data = try? encoder.encode(presets) else { return }
         try? data.write(to: file, options: .atomic)
-        onChange()
     }
 }
