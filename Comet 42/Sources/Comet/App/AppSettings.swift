@@ -21,8 +21,6 @@ final class AppSettings {
         var codexModels: [String] = []
         var autoAttachClipboardImage = true
         var hidesOnFocusLoss = true
-        var panelWidth: Double = 660
-        var panelMaxHeight: Double = 600
         var panelTopLeft: [Double]?
         var remembersPanelPosition = true
         var textScale: Double = 1
@@ -46,9 +44,6 @@ final class AppSettings {
                 ?? d.autoAttachClipboardImage
             hidesOnFocusLoss =
                 try c.decodeIfPresent(Bool.self, forKey: .hidesOnFocusLoss) ?? d.hidesOnFocusLoss
-            panelWidth = try c.decodeIfPresent(Double.self, forKey: .panelWidth) ?? d.panelWidth
-            panelMaxHeight =
-                try c.decodeIfPresent(Double.self, forKey: .panelMaxHeight) ?? d.panelMaxHeight
             panelTopLeft = try c.decodeIfPresent([Double].self, forKey: .panelTopLeft)
             remembersPanelPosition =
                 try c.decodeIfPresent(Bool.self, forKey: .remembersPanelPosition)
@@ -74,9 +69,6 @@ final class AppSettings {
     /// A picture copied in the last few minutes is attached on summon; an older one is offered.
     var autoAttachClipboardImage: Bool { didSet { save() } }
     var hidesOnFocusLoss: Bool { didSet { save() } }
-    var panelWidth: Double { didSet { save() } }
-    /// The tallest the panel grows to show a long chat; set by dragging its bottom edge.
-    var panelMaxHeight: Double { didSet { save() } }
     var panelTopLeft: [Double]? { didSet { save() } }
     var remembersPanelPosition: Bool { didSet { save() } }
     var textScale: Double { didSet { save() } }
@@ -86,8 +78,6 @@ final class AppSettings {
     var checksForUpdates: Bool { didSet { save() } }
 
     static let textScaleRange: ClosedRange<Double> = 0.85...1.6
-    static let defaultPanelWidth: Double = 660
-    static let defaultPanelMaxHeight: Double = 600
 
     init() {
         let stored =
@@ -100,8 +90,6 @@ final class AppSettings {
         codexModels = stored.codexModels
         autoAttachClipboardImage = stored.autoAttachClipboardImage
         hidesOnFocusLoss = stored.hidesOnFocusLoss
-        panelWidth = stored.panelWidth
-        panelMaxHeight = stored.panelMaxHeight
         panelTopLeft = stored.panelTopLeft
         remembersPanelPosition = stored.remembersPanelPosition
         textScale = stored.textScale
@@ -130,8 +118,6 @@ final class AppSettings {
         stored.codexModels = codexModels
         stored.autoAttachClipboardImage = autoAttachClipboardImage
         stored.hidesOnFocusLoss = hidesOnFocusLoss
-        stored.panelWidth = panelWidth
-        stored.panelMaxHeight = panelMaxHeight
         stored.panelTopLeft = panelTopLeft
         stored.remembersPanelPosition = remembersPanelPosition
         stored.textScale = textScale

@@ -22,7 +22,8 @@ final class CometPanel: NSPanel {
     override func accessibilitySubrole() -> NSAccessibility.Subrole? { .floatingWindow }
 }
 
-/// Owns the panel's frame: where it opens, how wide the reader made it, and how tall it grows.
+/// Owns the panel's frame: where it opens, and how tall it grows with the answer. The width is
+/// fixed and the reader can't resize it; the layout adapts inside it.
 final class CometPanelController: NSObject, NSWindowDelegate {
     private let controller: CometController
     private lazy var panel: CometPanel = makePanel()
@@ -31,11 +32,16 @@ final class CometPanelController: NSObject, NSWindowDelegate {
     /// Measured by the view: everything but the transcript, and the transcript's own content.
     private var chromeHeight: CGFloat = 160
     private var transcriptHeight: CGFloat?
-    private var isLiveResizing = false
     /// Our own frame changes must not be saved as if the reader had dragged the panel there.
     private var isPlacing = false
 
-    static let minWidth: CGFloat = 440
+    /// The panel's one width.
+    static let width: CGFloat = 660
+    /// The demo's `--width`, for checking narrow layouts.
+    static var demoWidth: CGFloat?
+    /// How tall a long answer grows the panel before it scrolls, at 100% text; more at larger
+    /// text sizes. Never past the screen.
+    private static let maxHeight: CGFloat = 600
     private static let screenMargin: CGFloat = 12
 
     init(controller: CometController) {
@@ -55,10 +61,8 @@ final class CometPanelController: NSObject, NSWindowDelegate {
         panel.orderOut(nil)
     }
 
-    /// Back to the designed width and height, opened where a fresh install would open it.
+    /// Back where a fresh install would open it.
     func resetGeometry() {
-        settings.panelWidth = AppSettings.defaultPanelWidth
-        settings.panelMaxHeight = AppSettings.defaultPanelMaxHeight
         settings.panelTopLeft = nil
         place()
         fit()
@@ -77,13 +81,16 @@ final class CometPanelController: NSObject, NSWindowDelegate {
         chromeHeight + (transcriptHeight.map { $0 + 1 } ?? 0)
     }
 
+    private func width(on visible: NSRect) -> CGFloat {
+        min(Self.demoWidth ?? Self.width, visible.width - 2 * Self.screenMargin)
+    }
+
     private func place() {
         isPlacing = true
         defer { isPlacing = false }
         let screen = targetScreen()
         let visible = screen.visibleFrame
-        let width = min(
-            max(CGFloat(settings.panelWidth), Self.minWidth), visible.width - 2 * Self.screenMargin)
+        let width = width(on: visible)
         var frame = panel.frame
         frame.size.width = width
         let topLeft: NSPoint
@@ -100,24 +107,23 @@ final class CometPanelController: NSObject, NSWindowDelegate {
         panel.setFrame(clamped(frame, to: visible), display: false)
     }
 
-    /// Grows downward from a fixed top edge, up to the reader's chosen ceiling and the screen.
+    /// Exactly as tall as the content, growing downward from a fixed top edge as the answer
+    /// arrives, up to the ceiling; past that the transcript scrolls.
     private func fit() {
         // Before the first layout the view measures zero; fitting to that would collapse the window.
-        guard !isLiveResizing, chromeHeight > 40 else { return }
+        guard chromeHeight > 40 else { return }
         isPlacing = true
         defer { isPlacing = false }
         let visible = (panel.screen ?? targetScreen()).visibleFrame
-        let ceiling = min(CGFloat(settings.panelMaxHeight), visible.height - 2 * Self.screenMargin)
-        let target = max(chromeHeight, min(idealHeight, max(ceiling, chromeHeight))).rounded()
-        // Without a chat there is nothing to show in extra height, so only the width resizes.
-        panel.contentMinSize = NSSize(width: Self.minWidth, height: chromeHeight)
-        panel.contentMaxSize = NSSize(
-            width: CGFloat.greatestFiniteMagnitude,
-            height: transcriptHeight == nil ? chromeHeight : CGFloat.greatestFiniteMagnitude)
+        let ceiling = min(
+            Self.maxHeight * max(1, CGFloat(settings.textScale)), visible.height - 2 * Self.screenMargin)
+        let target = max(chromeHeight, min(idealHeight, ceiling)).rounded()
+        let width = width(on: visible)
         var frame = panel.frame
-        guard abs(frame.height - target) > 0.5 || !visible.contains(frame) else { return }
+        guard abs(frame.height - target) > 0.5 || frame.width != width || !visible.contains(frame)
+        else { return }
         let top = frame.maxY
-        frame.size.height = target
+        frame.size = NSSize(width: width, height: target)
         frame.origin.y = top - target
         panel.setFrame(clamped(frame, to: visible), display: true)
     }
@@ -157,9 +163,10 @@ final class CometPanelController: NSObject, NSWindowDelegate {
 
     private func makePanel() -> CometPanel {
         let panel = CometPanel(
-            contentRect: NSRect(x: 0, y: 0, width: settings.panelWidth, height: 200),
+            contentRect: NSRect(x: 0, y: 0, width: Self.demoWidth ?? Self.width, height: 200),
             // Borderless: a hidden title bar still reserves a safe area and bends the content size.
-            styleMask: [.borderless, .nonactivatingPanel, .resizable],
+            // Not resizable: the width is fixed and the height follows the content.
+            styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered, defer: true)
         // Never drawn, but VoiceOver names the window by it.
         panel.title = "Comet 42"
@@ -182,21 +189,7 @@ final class CometPanelController: NSObject, NSWindowDelegate {
         // The window's frame is ours to set; the content fills whatever it is given.
         host.sizingOptions = []
         panel.contentView = host
-        panel.contentMinSize = NSSize(width: Self.minWidth, height: 120)
         return panel
-    }
-
-    func windowWillStartLiveResize(_ notification: Notification) {
-        isLiveResizing = true
-    }
-
-    func windowDidEndLiveResize(_ notification: Notification) {
-        isLiveResizing = false
-        settings.panelWidth = Double(panel.frame.width)
-        // Dragging the bottom edge with a chat showing sets how tall later chats may grow.
-        if transcriptHeight != nil { settings.panelMaxHeight = Double(panel.frame.height) }
-        savePosition()
-        fit()
     }
 
     func windowDidMove(_ notification: Notification) {

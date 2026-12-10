@@ -112,3 +112,97 @@ struct CometMark: View {
             .accessibilityHidden(true)
     }
 }
+
+// MARK: - Prompt star
+
+/// A four-point starburst: concave sides pinched toward the centre, like a 70s poster sparkle.
+nonisolated struct Sparkle: Shape {
+    /// How far the sides pull in, as a fraction of the radius.
+    var pinch: CGFloat = 0.2
+
+    func path(in rect: CGRect) -> Path {
+        let centre = CGPoint(x: rect.midX, y: rect.midY)
+        let radius = min(rect.width, rect.height) / 2
+        func point(_ angle: Double, _ length: CGFloat) -> CGPoint {
+            CGPoint(x: centre.x + length * cos(angle), y: centre.y + length * sin(angle))
+        }
+        var path = Path()
+        path.move(to: point(-.pi / 2, radius))
+        for index in 0..<4 {
+            let angle = -.pi / 2 + Double(index) * .pi / 2
+            path.addQuadCurve(to: point(angle + .pi / 2, radius),
+                              control: point(angle + .pi / 4, radius * pinch))
+        }
+        path.closeSubpath()
+        return path
+    }
+}
+
+/// The composer's mark: a sunset-striped starburst that breathes, with a small teal spark
+/// twinkling beside it. While an answer is being written it spins up, then drifts again.
+/// Still under Reduce Motion.
+struct PromptStar: View {
+    var size: CGFloat = 19
+    var busy = false
+    @Environment(\.uiScale) private var scale
+    @Environment(\.theme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var spin = SpinClock()
+
+    var body: some View {
+        let side = (size * scale).rounded()
+        TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion)) { context in
+            let time = context.date.timeIntervalSinceReferenceDate
+            let still = reduceMotion
+            let breathe = still ? 1 : 0.9 + 0.1 * (0.5 + 0.5 * sin(time * 2 * .pi / 2.6))
+            let glint = still ? 1 : max(0, sin(time * 2 * .pi / 1.9 + 1.3))
+            let angle = still ? 0 : spin.angle(at: context.date)
+
+            ZStack(alignment: .topTrailing) {
+                Sparkle(pinch: 0.22)
+                    .fill(gradient)
+                    .frame(width: side * 0.8, height: side * 0.8)
+                    .scaleEffect(breathe)
+                    .rotationEffect(.degrees(angle))
+                    .frame(width: side, height: side, alignment: .bottomLeading)
+                Sparkle(pinch: 0.28)
+                    .fill(theme.teal)
+                    .frame(width: side * 0.36, height: side * 0.36)
+                    .scaleEffect(0.5 + 0.5 * glint)
+                    .opacity(0.35 + 0.65 * glint)
+            }
+            .frame(width: side, height: side)
+        }
+        .onChange(of: busy, initial: true) { spin.set(speed: busy ? 270 : 8, at: .now) }
+        .accessibilityHidden(true)
+    }
+
+    /// The comet mark's sunset inks, mustard at the top fading through rust.
+    private var gradient: LinearGradient {
+        let colours = theme.stripeColours
+        let stops = colours.enumerated().flatMap { index, colour in
+            [
+                Gradient.Stop(color: colour, location: CGFloat(index) / CGFloat(colours.count)),
+                Gradient.Stop(color: colour, location: CGFloat(index + 1) / CGFloat(colours.count))
+            ]
+        }
+        return LinearGradient(stops: stops, startPoint: .top, endPoint: .bottom)
+    }
+}
+
+/// An angle that keeps turning at a speed that can change without jumping.
+private struct SpinClock {
+    private var base: Double = 0
+    private var since = Date()
+    private var speed: Double = 0   // degrees per second
+
+    func angle(at date: Date) -> Double {
+        (base + speed * date.timeIntervalSince(since)).truncatingRemainder(dividingBy: 360)
+    }
+
+    mutating func set(speed newSpeed: Double, at date: Date) {
+        base = angle(at: date)
+        since = date
+        speed = newSpeed
+    }
+}

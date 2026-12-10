@@ -327,7 +327,7 @@ private struct Elapsed: View {
             if seconds >= 3 {
                 // Typewriter face, but not the label capitals: "12s", not "12S".
                 Text("\(seconds)s")
-                    .scaledFont(named: "AmericanTypewriter", 11)
+                    .scaledFont(named: "Futura-Medium", 11)
                     .monospacedDigit()
                     .foregroundStyle(theme.textSecondary)
                     .accessibilityLabel("\(seconds) seconds")

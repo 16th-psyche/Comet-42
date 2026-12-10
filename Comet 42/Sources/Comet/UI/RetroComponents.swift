@@ -212,15 +212,16 @@ private struct RetroLabel: ViewModifier {
         content
             .scaledFont(named: Self.face(for: weight), size)
             .textCase(.uppercase)
-            .tracking(size * scale * 0.04)
+            .tracking(size * scale * 0.07)
     }
 
-    /// The regular-width cut, Semibold at most: at label sizes the condensed and bold cuts clog
-    /// their counters and stop reading as letters.
+    /// Futura, the titles' family: open geometric capitals that stay legible at label sizes and
+    /// still read as a 1970s poster. Medium carries almost every label; Bold is kept for the few
+    /// that ask for emphasis. Futura's round capitals need a little more tracking in all-caps.
     static func face(for weight: Font.Weight) -> String {
         switch weight {
-        case .bold, .heavy, .black, .semibold: return "AmericanTypewriter-Semibold"
-        default: return "AmericanTypewriter"
+        case .bold, .heavy, .black: return "Futura-Bold"
+        default: return "Futura-Medium"
         }
     }
 }

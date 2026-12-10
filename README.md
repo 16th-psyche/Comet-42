@@ -99,7 +99,7 @@ Codex CLI you already use, so there's no new account and no key to manage.
   stream word by word.
 - **Easy to set up.** A short welcome guide checks your AI tools and permissions, and Comet 42 can
   open at login. When an update is out, one click installs it and reopens the app.
-- **Built for everyone.** The panel moves and resizes, text scales up to 160%, VoiceOver labels
+- **Built for everyone.** The panel moves wherever you like and grows to fit each answer, text scales up to 160%, VoiceOver labels
   every control, and Reduce Transparency and Increase Contrast are honoured.
 - **Native and small.** Swift and SwiftUI, a single menu-bar app, no third-party dependencies.
 
@@ -272,10 +272,11 @@ a chip above it, and you can remove it with its ✕.
 | <kbd>⌘</kbd> <kbd>N</kbd> | New chat |
 | <kbd>⌘</kbd> <kbd>Y</kbd> | Chat history (when turned on) |
 | <kbd>⌘</kbd> <kbd>+</kbd> / <kbd>⌘</kbd> <kbd>−</kbd> / <kbd>⌘</kbd> <kbd>0</kbd> | Larger, smaller or actual text size |
-| <kbd>⌘</kbd> <kbd>⌥</kbd> <kbd>0</kbd> | Reset the panel's size and position |
+| <kbd>⌘</kbd> <kbd>⌥</kbd> <kbd>0</kbd> | Put the panel back in its usual place |
 | <kbd>Esc</kbd> or <kbd>⌘</kbd> <kbd>W</kbd> | Close the panel |
 
-Drag the panel's title bar to move it and any edge to resize it. Comet 42 remembers both.
+Drag the panel's title bar to move it; Comet 42 remembers where. The panel keeps one width and grows
+with the answer, scrolling once it gets long.
 
 ## Presets
 

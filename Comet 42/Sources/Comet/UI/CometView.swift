@@ -55,10 +55,7 @@ struct CometView: View {
             .fixedSize(horizontal: false, vertical: true)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bottomHeight = $0 }
         }
-        .frame(
-            minWidth: CometPanelController.minWidth, maxWidth: .infinity, maxHeight: .infinity,
-            alignment: .top
-        )
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
 
         .environment(\.uiScale, CGFloat(settings.textScale))
         .foregroundStyle(theme.text)
@@ -74,7 +71,6 @@ struct CometView: View {
                     .strokeBorder(theme.edge, lineWidth: 1)
             }
         }
-        .overlay(alignment: .bottomTrailing) { ResizeGrip() }
         .background { shortcuts }
         .onDrop(of: [.fileURL, .image, .plainText], isTargeted: nil, perform: handleDrop)
         .onAppear { composerFocused = true }
@@ -86,7 +82,6 @@ struct CometView: View {
 
     private var header: some View {
         HStack(spacing: 8) {
-            CometMark(size: 16)
             Text("Comet 42")
                 .retroTitle(17)
                 .lineLimit(1)
@@ -139,7 +134,7 @@ struct CometView: View {
         .pointerStyle(.grabIdle)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Comet 42 title bar")
-        .accessibilityHint("Drag to move the panel. Double-click to reset its size and position.")
+        .accessibilityHint("Drag to move the panel. Double-click to put it back in its usual place.")
     }
 
     private var panelMenu: some View {
@@ -150,7 +145,7 @@ struct CometView: View {
                 .action("Smaller Text", symbol: "minus", hint: "⌘−") { settings.stepTextScale(by: -0.1) },
                 .action("Actual Size", symbol: "textformat.size", hint: "⌘0") { settings.textScale = 1 },
                 .divider(),
-                .action("Reset Size and Position", symbol: "arrow.counterclockwise") {
+                .action("Reset Position", symbol: "arrow.counterclockwise") {
                     controller.resetPanelGeometry()
                 },
                 .action("Remember Position", checked: settings.remembersPanelPosition) {
@@ -297,7 +292,7 @@ struct CometView: View {
 
     private var composer: some View {
         HStack(alignment: .top, spacing: 10) {
-            CometMark(size: 19)
+            PromptStar(size: 19, busy: session.isRunning)
                 .padding(.top, 2)
             TextField(
                 text: Bindable(session).draft,
@@ -1172,26 +1167,6 @@ private extension View {
     /// The rust stamp for the one action a result most likely wants, the ink outline otherwise.
     @ViewBuilder func retroButton(primary: Bool, secondary: InkButtonStyle) -> some View {
         if primary { buttonStyle(StampButtonStyle(size: 10.5)) } else { buttonStyle(secondary) }
-    }
-}
-
-/// The corner cue that the panel resizes; the native window edge does the actual resizing.
-private struct ResizeGrip: View {
-    @Environment(\.theme) private var theme
-
-    var body: some View {
-        Canvas { context, size in
-            for offset in [3.0, 7.0, 11.0] {
-                var path = Path()
-                path.move(to: CGPoint(x: size.width - offset, y: size.height - 1))
-                path.addLine(to: CGPoint(x: size.width - 1, y: size.height - offset))
-                context.stroke(path, with: .color(theme.accent.opacity(0.7)), lineWidth: 1.2)
-            }
-        }
-        .frame(width: 13, height: 13)
-        .padding(7)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
     }
 }
 

@@ -317,21 +317,20 @@ private struct PanelPage: View {
                     detail: "Off opens the panel near the top of the screen with the pointer.",
                     isOn: $settings.remembersPanelPosition)
                 SettingsRow(
-                    "Size and position",
-                    caption: "\(Int(settings.panelWidth)) pt wide, grows up to \(Int(settings.panelMaxHeight)) pt tall"
+                    "Position",
+                    caption: "The panel keeps one width and grows with the answer."
                 ) {
-                    Button("Reset Size and Position") { controller.resetPanelGeometry() }
+                    Button("Reset Position") { controller.resetPanelGeometry() }
                         .buttonStyle(InkButtonStyle())
                 }
             }
 
-            SettingsSection("Moving and resizing") {
+            SettingsSection("Moving and text size") {
                 ShortcutTip(keys: ["drag title bar"], text: "Move the panel")
-                ShortcutTip(keys: ["drag an edge"], text: "Resize it")
                 ShortcutTip(keys: ["⌘", "+"], text: "Larger text")
                 ShortcutTip(keys: ["⌘", "−"], text: "Smaller text")
                 ShortcutTip(keys: ["⌘", "0"], text: "Actual text size")
-                ShortcutTip(keys: ["⌘", "⌥", "0"], text: "Reset size and position")
+                ShortcutTip(keys: ["⌘", "⌥", "0"], text: "Reset position")
             }
         }
     }

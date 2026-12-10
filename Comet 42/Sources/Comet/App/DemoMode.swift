@@ -44,11 +44,10 @@ private final class DemoDelegate: NSObject, NSApplicationDelegate {
         settings.textScale = Self.value(after: "--scale").flatMap(Double.init) ?? 1
         settings.hidesOnFocusLoss = false
         settings.remembersPanelPosition = false
-        settings.panelWidth = Self.value(after: "--width").flatMap(Double.init) ?? 660
+        CometPanelController.demoWidth = Self.value(after: "--width").flatMap(Double.init).map { CGFloat($0) }
         // Increase Contrast can't be switched on for one app, so the demo can force its theme.
         ThemeOverride.forceHighContrast = CommandLine.arguments.contains("--contrast")
         PaperMenuDemo.open = Self.value(after: "--menu")
-        settings.panelMaxHeight = 600
         settings.chatModel = ModelChoice(backend: .claude, model: "sonnet")
 
         let backends = AIBackends(supportDirectory: support)
