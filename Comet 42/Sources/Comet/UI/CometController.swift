@@ -428,7 +428,7 @@ final class CometController {
                 guard !trimmed.isEmpty else {
                     throw AIProviderError.responseFailed("The model returned nothing.")
                 }
-                self.hud.hide()
+                // The slip stays up and turns into the report, rather than vanishing and coming back.
                 await self.deliver(trimmed, to: app, title: preset.name)
             } catch is CancellationError {
                 self.hud.hide()

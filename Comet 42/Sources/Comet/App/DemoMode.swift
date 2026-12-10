@@ -22,8 +22,9 @@ private final class DemoDelegate: NSObject, NSApplicationDelegate {
     private var panel: CometPanelController!
     private var settingsWindow: NSWindow?
     private var onboardingWindow: NSWindow?
+    private let hud = HUDController()
 
-    private static let shots = ["rewrite", "chat", "context", "search", "idle", "settings", "onboarding"]
+    private static let shots = ["rewrite", "chat", "context", "search", "idle", "settings", "onboarding", "hud"]
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let shot = CommandLine.arguments.first { Self.shots.contains($0) } ?? "rewrite"
@@ -55,7 +56,7 @@ private final class DemoDelegate: NSObject, NSApplicationDelegate {
         controller = CometController(
             settings: settings, presets: PresetStore(supportDirectory: support),
             backends: backends,
-            history: ChatHistoryStore(supportDirectory: support), watcher: ClipboardWatcher(), hud: HUDController())
+            history: ChatHistoryStore(supportDirectory: support), watcher: ClipboardWatcher(), hud: hud)
         panel = CometPanelController(controller: controller)
         controller.panel = panel
 
@@ -67,14 +68,32 @@ private final class DemoDelegate: NSObject, NSApplicationDelegate {
         switch shot {
         case "chat": loadChat(session)
         case "context", "search": loadContext(session)
-        case "settings", "onboarding", "idle": break
+        case "settings", "onboarding", "idle", "hud": break
         default: loadRewrite(session)
         }
 
         Task { @MainActor in
             // Long enough for the CLI catalog to name the model in the footer.
             try? await Task.sleep(for: .seconds(4))
-            if shot == "settings" {
+            if shot == "hud" {
+                // --hud progress|done|error: the slip a direct preset shows.
+                self.hud.textScale = { Double(Self.value(after: "--scale") ?? "") ?? 1 }
+                self.hud.progress("Improve Writing…", onCancel: {})
+                switch Self.value(after: "--hud") ?? "progress" {
+                case "done":
+                    try? await Task.sleep(for: .seconds(1.5))
+                    self.hud.show("Improve Writing applied")
+                case "error":
+                    try? await Task.sleep(for: .seconds(1.5))
+                    self.hud.show(
+                        "Couldn’t reach the Claude CLI. Check that you're signed in, then try again.", tone: .danger)
+                default:
+                    // Long enough for the elapsed time to show.
+                    try? await Task.sleep(for: .seconds(4))
+                }
+                try? await Task.sleep(for: .seconds(0.6))
+                print("WINDOW \(self.hud.windowNumber)")
+            } else if shot == "settings" {
                 self.showSettings(settings: settings)
                 try? await Task.sleep(for: .seconds(1.5))
                 print("WINDOW \(self.settingsWindow?.windowNumber ?? 0)")
